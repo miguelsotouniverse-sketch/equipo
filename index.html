@@ -1283,8 +1283,9 @@ async function pantallaReporte(desde, hasta) {
     '<div class="espacio"></div>' +
     '<div class="card envuelve">' + (filas ? '<table class="tabla"><thead><tr><th>Persona</th><th>Asist.</th><th>Faltas</th>' +
       '<th>Retardos</th><th>Comida larga</th><th>Incid.</th><th>Horas</th><th>Extra 2×</th><th>Extra 3×</th><th>Alertas ley</th></tr></thead><tbody>' + filas + '</tbody></table>' +
-      '<p class="mini" style="margin:10px 0 0">Toca una persona para ver día por día. Tiempo extra: lo trabajado por encima de la jornada ' +
-      (r.ley && r.ley.base === 'LEGAL' ? 'legal de 8 h' : 'programada de cada día') + '. Las primeras ' + (r.ley ? r.ley.tope_doble_h : 9) +
+      '<p class="mini" style="margin:10px 0 0">Toca una persona para ver día por día. Tiempo extra: ' +
+      (r.ley && r.ley.base === 'SEMANA' ? 'lo trabajado en la semana (lunes a domingo) por encima de ' + (r.ley.semana_ord_h || 48) + ' h, la jornada ordinaria semanal de la ley; quedarse un día y salir antes otro se compensa' :
+       'lo trabajado por encima de la jornada ' + (r.ley && r.ley.base === 'LEGAL' ? 'legal de 8 h' : 'programada de cada día')) + '. Las primeras ' + (r.ley ? r.ley.tope_doble_h : 9) +
       ' h de la semana se pagan al doble y hasta 4 h más al triple; lo que pase de ahí está fuera de la ley.</p>' :
       '<p class="sub">Sin personal con horario en este rango.</p>') + '</div>' +
     '<button class="b-dark" onclick="exportarCSV()">Descargar para nómina (Excel)</button>' +
