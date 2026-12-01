@@ -540,7 +540,7 @@ var MARCA = {
   PENDIENTE: ['Aún no entra', 'p-neutral'], OTRA_SEDE: ['Llegó a otra sede', 'p-warn'],
   EXTRA_TRIPLE: ['Extra al triple', 'p-warn'], JORNADA_MAS_12H: ['Más de 12 h', 'p-crit'],
   EXTRA_MAS_4H: ['Más de 4 h extra', 'p-crit'], EXTRA_MAS_4_DIAS: ['Extra más de 4 días', 'p-crit'],
-  EXTRA_SOBRE_TOPE: ['Sobre el tope legal', 'p-crit']
+  EXTRA_SOBRE_TOPE: ['Sobre el tope legal', 'p-crit'], SIN_AUTORIZACION: ['Se quedó sin autorización', 'p-warn']
 };
 var ESTADO = {
   DENTRO: ['Dentro', 'p-ok'], COMIENDO: ['Comiendo', 'p-info'], COMIDA_LARGA: ['Comida larga', 'p-warn'],
@@ -752,6 +752,83 @@ function accesosDireccion() {
     '</div>';
 }
 
+/* ---------- quedarse más tiempo del previsto (siempre con autorización) ---------- */
+function tarjetaQuedarme(r, toca) {
+  var x = r.extra;
+  if (!x || toca === 'ENTRADA') return '';
+  var txt = x.autorizado_min ? 'Te autorizaron quedarte hasta las <b>' + esc(x.hasta) + '</b> (tu horario era hasta las ' + esc(x.hora_fin) + ').' :
+    'Tu salida de hoy es a las <b>' + esc(x.hora_fin) + '</b>.';
+  if (x.pendiente) return '<div class="aviso a-neutral" style="margin-top:12px">' + txt +
+    (x.pendiente_auto ? ' Ya pasó tu horario: se le preguntó a gerencia si puedes quedarte. <b>Esperando autorización</b>; si no la necesitas, checa tu salida.' :
+      ' Pediste quedarte ' + hm(x.pendiente) + ' h más: <b>esperando autorización</b>.') + '</div>';
+  return '<div class="aviso a-neutral" style="margin-top:12px">' + txt +
+    (x.rechazado ? ' <b>No se autorizó</b> que te quedes más' + (x.respuesta ? ': ' + esc(x.respuesta) : '') + '.' : '') +
+    ' Para quedarte más tiempo necesitas autorización.' +
+    '<button class="b-ghost" style="margin-top:8px" onclick="pantallaPedirMas()">Pedir quedarme más tiempo</button></div>';
+}
+function chipsMin(id, sel) {
+  return '<div class="chips" id="' + id + '">' + [30, 60, 90, 120, 180].map(function (m) {
+    return '<button class="chip' + (m === sel ? ' on' : '') + '" data-m="' + m + '" onclick="[].forEach.call(this.parentNode.children,function(b){b.classList.remove(\'on\')});this.classList.add(\'on\')">' + hm(m) + ' h</button>';
+  }).join('') + '</div>';
+}
+function minElegidos(id) { var b = document.querySelector('#' + id + ' .chip.on'); return b ? Number(b.dataset.m) : 0; }
+function pantallaPedirMas() {
+  encabezado('Quedarme más tiempo', 'Checador');
+  pintar('<div class="card"><p class="mini">Quedarte después de tu horario siempre necesita autorización de dirección o gerencia. Les suena en su teléfono y te avisa la app.</p>' +
+    '<div class="campo"><label>¿Cuánto tiempo más?</label>' + chipsMin('pmMin', 60) + '</div>' +
+    '<div class="campo"><label>¿Por qué?</label><input id="pmMotivo" placeholder="Ej. paciente en recuperación, cirugía se alargó"></div></div>' +
+    '<button class="b-dark" id="pmBtn" onclick="enviarPedirMas()">Pedir autorización</button>' +
+    '<button class="b-ghost" onclick="pantallaChecador()">Cancelar</button>');
+}
+async function enviarPedirMas() {
+  $('pmBtn').disabled = true;
+  var r = await enviar({ accion: 'extra_solicitar', extra: { minutos: minElegidos('pmMin'), motivo: $('pmMotivo').value } });
+  if (!r.ok) { $('pmBtn').disabled = false; return alertar(r.error, 'a-err'); }
+  await refrescarYo();
+  pantallaChecador('<div class="aviso a-ok">Listo. Ya les llegó tu solicitud; te avisamos en cuanto respondan.</div>');
+}
+async function refrescarYo() { var y = await enviar({ accion: 'yo' }); if (y.ok) estado.yo = y; }
+async function pantallaExtras() {
+  encabezado('Quedarse más tiempo', 'Autorizaciones'); cargando();
+  var r = await enviar({ accion: 'extras_equipo' });
+  if (!r.ok) return pintar('<div class="aviso a-err">' + esc(r.error) + '</div>' + volver());
+  estado.extras = r;
+  var pend = r.pendientes.map(function (e, i) {
+    return '<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><h3 style="margin:0">' + esc(e.nombre) + '</h3>' +
+      pill([e.origen === 'AUTOMATICA' ? 'Sigue dentro' : 'Lo pidió ella', e.origen === 'AUTOMATICA' ? 'p-warn' : 'p-info']) + '</div>' +
+      '<p class="mini" style="margin:6px 0">' + (e.hora_fin ? 'Su horario termina a las <b>' + esc(e.hora_fin) + '</b>' + (e.ya_autorizado ? ' · ya tiene ' + hm(e.ya_autorizado) + ' h autorizadas (hasta ' + esc(e.hasta) + ')' : '') + '. ' : '') +
+      esc(e.motivo || '') + (e.dentro ? '' : ' · <b>ya salió</b>') + '</p>' +
+      '<label class="mini">Autorizar</label>' + chipsMin('exM' + i, [30, 60, 90, 120, 180].indexOf(e.pedidos) >= 0 ? e.pedidos : 60) +
+      '<div class="dos" style="margin-top:8px"><button class="b-dark" style="margin:0" onclick="responderExtra(' + i + ',true)">Autorizar</button>' +
+      '<button class="b-ghost" style="margin:0" onclick="responderExtra(' + i + ',false)">No, que salga</button></div></div>';
+  }).join('');
+  var rec = r.recientes.map(function (e) {
+    return '<div class="r"><span><b>' + esc(e.nombre) + '</b> · ' + esc(fechaCorta(e.jornada)) +
+      '<br><span class="mini">' + (e.estado === 'AUTORIZADO' ? hm(e.minutos) + ' h · autorizó ' : 'No autorizado · ') + esc(e.respondio || '') +
+      (e.motivo ? ' · ' + esc(e.motivo) : '') + '</span></span>' + pill(e.estado === 'AUTORIZADO' ? ['Autorizado', 'p-ok'] : ['No', 'p-neutral']) + '</div>';
+  }).join('');
+  pintar((pend ? '<div class="sub-t">Esperando tu respuesta</div>' + pend : '<div class="aviso a-ok">No hay solicitudes pendientes.</div>') +
+    '<div class="sub-t">Autorizar por adelantado</div><div class="card">' +
+    '<div class="campo"><label>Persona</label><select id="exP">' + r.gente.map(function (g) { return '<option value="' + esc(g.correo) + '">' + esc(g.nombre) + '</option>'; }).join('') + '</select></div>' +
+    '<div class="campo"><label>Día</label><input type="date" id="exF" value="' + r.hoy + '" min="' + r.hoy + '"></div>' +
+    '<div class="campo"><label>Cuánto tiempo más</label>' + chipsMin('exMA', 60) + '</div>' +
+    '<div class="campo"><label>Motivo (opcional)</label><input id="exMot" placeholder="Ej. cirugía larga"></div>' +
+    '<button class="b-dark" onclick="autorizarAdelantado()">Autorizar</button></div>' +
+    (rec ? '<div class="sub-t">Últimos 7 días</div><div class="card">' + rec + '</div>' : '') + volver());
+}
+async function responderExtra(i, si) {
+  var e = estado.extras.pendientes[i], nota = '';
+  if (!si) nota = prompt('¿Algo que decirle? (opcional)') || '';
+  var r = await enviar({ accion: 'extra_responder', id: e.id, autoriza: si, minutos: minElegidos('exM' + i), nota: nota });
+  if (!r.ok) return alertar(r.error, 'a-err');
+  await pantallaExtras(); alertar(si ? 'Autorizado. Ya le avisamos a ' + e.nombre + '.' : 'Listo. Le avisamos que cheque su salida.', 'a-ok');
+}
+async function autorizarAdelantado() {
+  var r = await enviar({ accion: 'extra_autorizar', extra: { correo: $('exP').value, jornada: $('exF').value, minutos: minElegidos('exMA'), motivo: $('exMot').value } });
+  if (!r.ok) return alertar(r.error, 'a-err');
+  await pantallaExtras(); alertar('Autorizado. Ya le avisamos.', 'a-ok');
+}
+
 function pantallaChecador(aviso) {
   var r = estado.yo;
   if (!r.perfil.aviso_aceptado) return pantallaAviso();
@@ -789,7 +866,7 @@ function pantallaChecador(aviso) {
       (r.manana.motivo ? ' · ' + esc(r.manana.motivo) : '') + '</div>' :
       (r.manana ? '<p class="mini centro" style="margin:-6px 0 12px">Mañana: ' + esc(r.manana.horario || 'descanso') + '</p>' : '')) +
     '<div class="pasos"' + (conf ? ' style="grid-template-columns:1fr 1fr"' : '') + '>' + pasos + '</div>' +
-    botones +
+    botones + tarjetaQuedarme(r, toca) +
     '<div class="espacio"></div>' +
     '<button class="b-ghost" onclick="pantallaMias()">Mis últimos 15 días</button>' +
     volver());
@@ -1232,7 +1309,7 @@ function detallePersona(i) {
           (d.min_extra ? ' · <span style="color:var(--warn)">+' + hm(d.min_extra) + ' extra</span>' : '') + '</div>' : '') + '</span></button>' +
         '<div class="det">' + (d.min_extra ? '<p class="mini" style="padding-left:12px">Tiempo extra: ' + hm(d.extra_doble) + ' al doble · ' +
           hm(d.extra_triple) + ' al triple' + (d.extra_exceso ? ' · <b style="color:var(--crit)">' + hm(d.extra_exceso) + ' fuera de la ley</b>' : '') +
-          ' (programadas ' + hm(d.min_programados) + ')</p>' : '') +
+          ' (programadas ' + hm(d.min_programados) + ')' + (d.min_autorizado ? ' · autorizado quedarse ' + hm(d.min_autorizado) + ' h' : '') + '</p>' : '') +
         (d.checadas.length ? d.checadas.map(filaChecada).join('') : '<p class="mini" style="padding-left:12px">Sin checadas.</p>') +
         (d.llegada && !d.salida_comida && !d.confianza && (d.marcas.indexOf('SIN_COMIDA') >= 0 || d.marcas.indexOf('SIN_SALIDA') >= 0) ?
           '<button class="b-ghost" style="margin:8px 0 4px" onclick="pantallaCorregir(' + i + ',\'' + d.fecha + '\',\'COMIDA\')">Registrar comida olvidada</button>' : '') +
@@ -2014,6 +2091,8 @@ async function portada(aviso) {
       '<button class="baldosa" onclick="pantallaReporte()">Reporte para nómina<span class="q">Quincena</span></button>' +
       '<button class="baldosa" onclick="pantallaDocsEquipo()">Expedientes del personal' + badge(s.equipo && s.equipo.docs_por_revisar, 'p-warn') +
         '<span class="q">' + (s.equipo && s.equipo.docs_por_revisar ? 'Documentos por revisar' : 'Documentos de cada quien') + '</span></button>' +
+      '<button class="baldosa' + (s.equipo && s.equipo.extras_pendientes ? ' urge' : '') + '" onclick="pantallaExtras()">Quedarse más tiempo' + badge(s.equipo && s.equipo.extras_pendientes, 'p-warn') +
+        '<span class="q">' + (s.equipo && s.equipo.extras_pendientes ? 'Autorizaciones pendientes' : 'Autorizar fuera de horario') + '</span></button>' +
       '<button class="baldosa" onclick="pantallaKPIsEquipo()">Indicadores (KPI)<span class="q">Cumplimiento por puesto · bonos</span></button>' +
       '<button class="baldosa" onclick="pantallaChecadasDia()">Checadas del día<span class="q">Con foto y ubicación</span></button>' +
       '<button class="baldosa" onclick="pantallaPersonal()">Personal<span class="q">Altas y horarios</span></button>' +
@@ -2155,6 +2234,7 @@ function irA(ver) {
   if (ver === 'docs_equipo' && estado.yo && estado.yo.perfil.admin) return pantallaDocsEquipo();
   if (ver === 'checador' && estado.yo) return pantallaChecador();
   if (ver === 'equipo' && estado.yo && estado.yo.perfil.admin) return pantallaTablero();
+  if (ver === 'extras' && estado.yo && estado.yo.perfil.admin) return pantallaExtras();
   if (ver === 'chat:general') return pantallaCanal('general', 'Equipo · todos');
   if (ver.indexOf('chat:') === 0) return pantallaChat();
   return inicio();
