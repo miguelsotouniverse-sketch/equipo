@@ -1310,7 +1310,8 @@ function detallePersona(i) {
           (d.min_extra ? ' · <span style="color:var(--warn)">+' + hm(d.min_extra) + ' extra</span>' : '') + '</div>' : '') + '</span></button>' +
         '<div class="det">' + (d.min_extra ? '<p class="mini" style="padding-left:12px">Tiempo extra: ' + hm(d.extra_doble) + ' al doble · ' +
           hm(d.extra_triple) + ' al triple' + (d.extra_exceso ? ' · <b style="color:var(--crit)">' + hm(d.extra_exceso) + ' fuera de la ley</b>' : '') +
-          ' (programadas ' + hm(d.min_programados) + ')' + (d.min_autorizado ? ' · autorizado quedarse ' + hm(d.min_autorizado) + ' h' : '') + '</p>' : '') +
+          ' (programadas ' + hm(d.min_programados) + ')' + (d.min_autorizado ? ' · autorizado quedarse ' + hm(d.min_autorizado) + ' h' : '') +
+          (d.min_redondeo ? ' · no se cuentan ' + d.min_redondeo + ' min antes/después de su horario' : '') + '</p>' : '') +
         (d.checadas.length ? d.checadas.map(filaChecada).join('') : '<p class="mini" style="padding-left:12px">Sin checadas.</p>') +
         (d.llegada && !d.salida_comida && !d.confianza && (d.marcas.indexOf('SIN_COMIDA') >= 0 || d.marcas.indexOf('SIN_SALIDA') >= 0) ?
           '<button class="b-ghost" style="margin:8px 0 4px" onclick="pantallaCorregir(' + i + ',\'' + d.fecha + '\',\'COMIDA\')">Registrar comida olvidada</button>' : '') +
