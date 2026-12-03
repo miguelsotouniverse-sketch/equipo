@@ -534,6 +534,7 @@ var MARCA = {
   SALIDA_ANTES: ['Salió antes', 'p-warn'], SIN_SALIDA: ['Sin salida', 'p-warn'],
   CORRECCION_PENDIENTE: ['Corrección por confirmar', 'p-warn'], CORREGIDA: ['Salida corregida', 'p-info'],
   CORRECCION_RECHAZADA: ['Corrección rechazada', 'p-crit'],
+  SALIDA_AUTOMATICA: ['Salida automática por horario', 'p-info'],
   SIN_COMIDA: ['Sin comida checada', 'p-warn'], SIN_REGRESO: ['Sin regreso de comer', 'p-warn'],
   FUERA_DE_ZONA: ['Fuera de zona', 'p-crit'], OTRO_TELEFONO: ['Otro teléfono', 'p-crit'],
   TELEFONO_COMPARTIDO: ['Teléfono compartido', 'p-crit'], PRECISION_BAJA: ['GPS impreciso', 'p-neutral'],
@@ -1368,7 +1369,7 @@ async function pantallaCorrecciones() {
     var pend = c.estado === 'PENDIENTE';
     return '<div class="card"' + (pend ? ' style="border-color:var(--warn)"' : '') + '>' +
       '<div class="eti">' + esc(c.fecha_texto) + '</div>' +
-      '<p style="margin:4px 0">' + esc(c.autor) + ' registró ' + ({ COMIDA: 'tu comida de', REGRESO: 'tu regreso de comer a las', SALIDA: 'tu salida a las' }[c.tipo] || 'tu salida a las') +
+      '<p style="margin:4px 0">' + esc(c.autor) + (c.autor === 'El sistema' ? ' registró automáticamente ' : ' registró ') + ({ COMIDA: 'tu comida de', REGRESO: 'tu regreso de comer a las', SALIDA: 'tu salida a las' }[c.tipo] || 'tu salida a las') +
         ' <b>' + esc(c.hora) + '</b> porque no quedó checada.</p>' +
       '<p class="mini">Motivo: ' + esc(c.motivo) + '</p>' +
       (pend ? '<button class="b-dark" onclick="responderCorreccion(' + i + ',true)">Sí, es correcto</button>' +
