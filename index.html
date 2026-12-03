@@ -867,6 +867,64 @@ async function resolverSalidaAuto(i, autoriza) {
   alertar(autoriza ? 'Autorizada. Le avisamos a ' + c.nombre.split(' ')[0] + '.' : 'Registrada la hora real. ' + c.nombre.split(' ')[0] + ' recibió el aviso.', 'a-ok');
 }
 
+/* ---------- Omisiones de checada → medidas (art. 15 del Reglamento) ---------- */
+var NIVEL_DISC = { VERBAL: ['Amonestación verbal', 'p-warn'], ESCRITA: ['Amonestación escrita', 'p-crit'], SUSPENSION: ['Suspensión de 1 día', 'p-crit'] };
+async function pantallaDisciplina() {
+  encabezado('Omisiones de checada', 'Art. 15 del Reglamento'); cargando();
+  var r = await enviar({ accion: 'disciplina_ver' });
+  if (!r.ok) return pintar('<div class="aviso a-err">' + esc(r.error) + '</div>' + volver());
+  estado.disc = r;
+  var pend = r.propuestas.map(function (d, i) {
+    var acta = d.acta_id ? '<p class="mini" style="margin:6px 0">Acta <b>' + esc(d.folio) + '</b> · ' + esc(d.acta_estado === 'BORRADOR' ? 'en borrador' : d.acta_estado.toLowerCase()) + '</p>' +
+      '<button class="b-ghost" onclick="pantallaActa(\'' + d.acta_id + '\')">Abrir acta' + (d.acta_estado === 'BORRADOR' ? ' (notificarla cita a la persona)' : '') + '</button>' : '';
+    var pasos = d.nivel === 'VERBAL' ? 'Désela en persona y luego márquela como dada.' :
+      'Notifique el acta (eso le avisa los hechos), cite a la persona con al menos 24 h, escuche su versión y, ya firmada, márquela como aplicada.';
+    return '<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><h3 style="margin:0">' + esc(d.nombre) + '</h3>' +
+      pill(NIVEL_DISC[d.nivel]) + '</div>' +
+      '<p class="mini" style="margin:6px 0">Días con omisión: ' + d.omisiones.map(fechaCorta).map(esc).join(' · ') + '</p>' +
+      '<p style="margin:6px 0">' + pasos + '</p>' + acta +
+      '<div class="campo" style="margin-top:10px"><label>Nota</label><input id="dN' + i + '" placeholder="' + (d.nivel === 'VERBAL' ? 'Ej. se le habló el 11 dic' : 'Ej. firmó el acta con testigos') + '"></div>' +
+      '<div class="dos"><button class="b-dark" style="margin:0" onclick="resolverDisc(' + i + ',true)">' + (d.nivel === 'VERBAL' ? 'Ya se la di' : 'Marcar aplicada') + '</button>' +
+      '<button class="b-ghost" style="margin:0" onclick="resolverDisc(' + i + ',false)">Descartar</button></div></div>';
+  }).join('');
+  var gente = r.personas.map(function (g, gi) {
+    return '<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><h3 style="margin:0">' + esc(g.nombre) + '</h3>' +
+      pill([g.n + (g.n === 1 ? ' día' : ' días') + ' en 30', g.n >= 3 ? 'p-crit' : g.n === 2 ? 'p-warn' : 'p-neutral']) + '</div>' +
+      g.omisiones.map(function (o, oi) {
+        var q = { SALIDA: 'Salida', COMIDA: 'Comida', REGRESO: 'Regreso de comer' }[o.tipo] || 'Salida';
+        return '<div class="r"><span>' + esc(fechaCorta(o.jornada)) + ' · ' + q + ' ' + esc(o.hora) +
+          '<br><span class="mini">' + esc(o.autor === 'El sistema' ? 'Detectada por el sistema' : 'Registró ' + o.autor) + '</span></span>' +
+          (o.justificada ? pill(['Justificada', 'p-ok']) :
+            '<button class="b-ghost" style="width:auto;margin:0;padding:6px 10px" onclick="justificarOmision(' + gi + ',' + oi + ')">Justificar</button>') + '</div>';
+      }).join('') + '</div>';
+  }).join('');
+  var rec = r.recientes.map(function (d) {
+    return '<div class="r"><span><b>' + esc(d.nombre) + '</b> · ' + esc(fechaCorta(d.fecha)) + ' · ' + esc(NIVEL_DISC[d.nivel][0]) +
+      '<br><span class="mini">' + esc(d.resolvio) + (d.nota ? ' · ' + esc(d.nota) : '') + '</span></span>' +
+      pill(d.estado === 'APLICADA' ? ['Aplicada', 'p-ok'] : ['Descartada', 'p-neutral']) + '</div>';
+  }).join('');
+  pintar('<p class="mini" style="margin:0 0 12px">Cuenta días con checada omitida no justificada en 30 días: 1º recordatorio, 2º amonestación verbal, 3º amonestación escrita; ' +
+    'otra omisión en los 90 días siguientes a una escrita, suspensión de un día. El sistema sólo propone; usted decide. Cuenta desde el ' + esc(fechaCorta(r.desde)) + '.</p>' +
+    (pend ? '<div class="sub-t">Por resolver</div>' + pend : '<div class="aviso a-ok">No hay medidas por resolver.</div>') +
+    (gente ? '<div class="sub-t">Últimos 30 días</div>' + gente : '') +
+    (rec ? '<div class="sub-t">Resueltas · 90 días</div><div class="card">' + rec + '</div>' : '') + volver());
+}
+async function resolverDisc(i, aplicar) {
+  var d = estado.disc.propuestas[i], nota = ($('dN' + i).value || '').trim();
+  if (!aplicar && nota.length < 3) return alertar('Escriba en la nota por qué la descarta.', 'a-err');
+  var r = await enviar({ accion: 'disciplina_resolver', id: d.id, aplicar: aplicar, nota: nota });
+  if (!r.ok) return alertar(r.error, 'a-err');
+  await pantallaDisciplina(); alertar(aplicar ? 'Registrada.' : 'Descartada.', 'a-ok');
+}
+async function justificarOmision(gi, oi) {
+  var o = estado.disc.personas[gi].omisiones[oi];
+  var nota = prompt('¿Por qué se justifica? (ej. falla de la app, sin señal)');
+  if (!nota || nota.trim().length < 3) return;
+  var r = await enviar({ accion: 'omision_justificar', id: o.id, nota: nota.trim() });
+  if (!r.ok) return alertar(r.error, 'a-err');
+  await pantallaDisciplina(); alertar('Justificada.' + (r.descartadas ? ' Se descartó la medida que había generado.' : ''), 'a-ok');
+}
+
 function pantallaChecador(aviso) {
   var r = estado.yo;
   if (!r.perfil.aviso_aceptado) return pantallaAviso();
@@ -2093,6 +2151,7 @@ async function portada(aviso) {
       datoIr(e.retardos, 'retardos', e.retardos ? 'd-warn' : '', 'pantallaTablero()') +
       datoIr(e.tareas_vencidas, 'tareas vencidas', e.tareas_vencidas ? 'd-crit' : '', 'pantallaTareasEquipo()') +
       (e.sin_comida_semana ? datoIr(e.sin_comida_semana, 'días sin comida checada esta semana', 'd-warn', 'pantallaReporte()') : '') +
+      (e.disciplina_pendientes ? datoIr(e.disciplina_pendientes, 'medidas por omisión de checada', 'd-crit', 'pantallaDisciplina()') : '') +
       (e.salidas_por_autorizar ? datoIr(e.salidas_por_autorizar, 'salidas automáticas por autorizar', 'd-warn', 'pantallaSalidasAuto()') : '') +
       (e.sin_salida_semana ? datoIr(e.sin_salida_semana, 'salidas sin checar esta semana', 'd-warn', 'pantallaReporte()') : '') +
       (e.alertas_ley_semana ? datoIr(e.alertas_ley_semana, 'alertas de jornada esta semana', 'd-crit', 'pantallaReporte()') : '') +
@@ -2137,6 +2196,8 @@ async function portada(aviso) {
         '<span class="q">' + (s.equipo && s.equipo.extras_pendientes ? 'Autorizaciones pendientes' : 'Autorizar fuera de horario') + '</span></button>' +
       (s.equipo && s.equipo.autoriza_salidas ? '<button class="baldosa' + (s.equipo.salidas_por_autorizar ? ' urge' : '') + '" onclick="pantallaSalidasAuto()">Salidas automáticas' +
         badge(s.equipo.salidas_por_autorizar, 'p-warn') + '<span class="q">' + (s.equipo.salidas_por_autorizar ? 'Por autorizar' : 'Quien no checó su salida') + '</span></button>' : '') +
+      (s.equipo && s.equipo.autoriza_salidas ? '<button class="baldosa' + (s.equipo.disciplina_pendientes ? ' urge' : '') + '" onclick="pantallaDisciplina()">Omisiones de checada' +
+        badge(s.equipo.disciplina_pendientes, 'p-crit') + '<span class="q">' + (s.equipo.disciplina_pendientes ? 'Medidas por resolver' : 'Art. 15 del Reglamento') + '</span></button>' : '') +
       '<button class="baldosa" onclick="pantallaKPIsEquipo()">Indicadores (KPI)<span class="q">Cumplimiento por puesto · bonos</span></button>' +
       '<button class="baldosa" onclick="pantallaChecadasDia()">Checadas del día<span class="q">Con foto y ubicación</span></button>' +
       '<button class="baldosa" onclick="pantallaPersonal()">Personal<span class="q">Altas y horarios</span></button>' +
@@ -2280,6 +2341,7 @@ function irA(ver) {
   if (ver === 'equipo' && estado.yo && estado.yo.perfil.admin) return pantallaTablero();
   if (ver === 'extras' && estado.yo && estado.yo.perfil.admin) return pantallaExtras();
   if (ver === 'salidas_auto' && estado.yo && estado.yo.perfil.admin) return pantallaSalidasAuto();
+  if (ver === 'disciplina' && estado.yo && estado.yo.perfil.admin) return pantallaDisciplina();
   if (ver === 'chat:general') return pantallaCanal('general', 'Equipo · todos');
   if (ver.indexOf('chat:') === 0) return pantallaChat();
   return inicio();
