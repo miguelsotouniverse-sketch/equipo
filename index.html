@@ -1835,7 +1835,7 @@ async function pantallaAjustes(fecha) {
     '<div class="aviso a-ok">✓ Todos publicados. Si cambias a alguien, sólo a ella le llega el aviso de su nuevo horario.</div>' :
     '<div class="aviso a-warn"><b>' + sinPub.length + (sinPub.length === 1 ? ' persona sin publicar' : ' personas sin publicar') + '.</b> ' +
       'Cada horario se publica por separado con su botón «Publicar»: a esa persona le llega su horario y lo ve en su app. ' +
-      'A las 21:00 se publica solo lo que falte: el ajuste guardado o, si no hay, el horario de respaldo.</div>';
+      'A las 21:00 el sistema asigna y publica solo lo que falte (con base en lo último que se le asignó a cada quien).</div>';
   function opcSedes(sel) {
     return r.sedes.map(function (x) {
       return '<option value="' + esc(x.id) + '"' + (x.id === sel ? ' selected' : '') + '>Llega a ' + esc(x.nombre) + '</option>';
@@ -1848,7 +1848,7 @@ async function pantallaAjustes(fecha) {
     return '<div class="persona abierto" style="padding:4px 0 10px">' +
       '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:8px 4px 6px">' +
       '<span><span style="font-size:.95rem">' + esc(p.nombre) + '</span>' +
-      '<span class="mini mono" style="display:block">' + esc(p.puesto || '') + ' · base ' + esc(p.base || 'descanso') + '</span>' +
+      '<span class="mini mono" style="display:block">' + esc(p.puesto || '') + ' · el sistema asignaría ' + esc(p.base || (p.base_motivo && p.base_motivo.indexOf('Sin historial') === 0 ? '—' : 'descanso')) + '</span>' +
       '<span class="mini mono" style="display:block;color:' + (p.semana_min > r.semana_max_min ? 'var(--crit)' : 'var(--ink-3)') + '">Semana: ' +
         hm(p.semana_min) + ' de ' + hm(r.semana_max_min) + ' h' + (p.semana_min > r.semana_max_min ? ' · se pasa del máximo' : '') + '</span></span>' +
       '<span style="display:flex;flex-direction:column;gap:4px;align-items:flex-end">' +
@@ -1868,7 +1868,7 @@ async function pantallaAjustes(fecha) {
           '<button class="b-chico" style="background:var(--surface);color:var(--ink);border:1px solid var(--rule)" onclick="mover(' + i + ',30)" ' + (r.editable ? '' : 'disabled') + '>Todo +30′</button></div></div>' +
       '<div style="padding:7px 4px 0"><select id="ajs' + i + '" ' + (r.editable ? '' : 'disabled') + '>' + opcSedes(sedeSel) + '</select></div>' +
       (p.ajuste ? '<p class="mini" style="margin:6px 4px 0">' + (p.ajuste.motivo ? '«' + esc(p.ajuste.motivo) + '» · ' : '') +
-        (r.editable ? '<a href="#" onclick="volverBase(' + i + ');return false" style="color:var(--accent-deep)">volver al horario de respaldo</a>' : '') + '</p>' : '') +
+        (r.editable ? '<a href="#" onclick="volverBase(' + i + ');return false" style="color:var(--accent-deep)">volver a lo que propone el sistema</a>' : '') + '</p>' : '') +
       (r.editable && !p.publicado ? '<button class="b-chico" style="margin:8px 4px 0;background:var(--surface);color:var(--ink);border:1px solid var(--rule)" onclick="guardarAjustes([\'' + esc(p.correo) + '\'],' + i + ')">Publicar</button>' : '') +
       '</div>';
   }).join('');
@@ -1917,7 +1917,7 @@ async function volverBase(i) {
   var r = await enviar({ accion: 'ajustes_guardar', fecha: estado.ajustes.fecha, cambios: [{ correo: p.correo, quitar: true }] });
   if (!r.ok) return alertar(r.error, 'a-err');
   await pantallaAjustes(estado.ajustes.fecha);
-  alertar(p.nombre + ' vuelve al horario de respaldo.', 'a-ok');
+  alertar(p.nombre + ' vuelve a lo que propone el sistema.', 'a-ok');
 }
 async function guardarAjustes(publicar, soloIdx) {
   var r = estado.ajustes, cambios = [];
@@ -2002,7 +2002,7 @@ function editarPersona(i) {
       '<p class="mini" style="margin:6px 0 0">Para dirección, gerencia o supervisión general, medidos por resultados. Checa sólo llegada y salida ' +
       '(la ley pide registrar su jornada), no tiene horario asignado y nunca le aparecen retardos, faltas ni comida larga. ' +
       'Sólo se avisa si un día pasa de 12 horas. Quién es de confianza lo definen sus funciones, no el puesto.</p></div>' +
-    '<div class="card" id="cardHorario"' + (p.confianza === 'SI' ? ' style="opacity:.35"' : '') + '><h3>Horario de respaldo</h3><p class="mini">No es un horario fijo: es el que el sistema le asigna sólo el día que nadie le asignó otro antes de las 21:00. Formato 08:00-17:00. Vacío = descanso. Un turno nocturno se escribe 20:00-08:00.</p>' +
+    '<div class="card" id="cardHorario" style="display:none"><h3>Horario</h3><p class="mini">Formato 08:00-17:00. Vacío = descanso.</p>' +
     '<div class="dias7">' + DIAS.map(function (d) {
       return '<span class="d">' + DIA_LARGO[d] + '</span><input id="h_' + d + '" value="' + esc(p[d] || '') + '" placeholder="descanso" inputmode="text" autocapitalize="off">';
     }).join('') + '</div>' +
@@ -2135,12 +2135,10 @@ async function portada(aviso) {
       '<a href="#" onclick="pantallaChecador();return false" style="color:inherit">Abrir checador</a></div>';
   }
   var manana = '';
-  if (!p.confianza && (r.manana && !p.admin || (r.manana && r.manana.ajustado))) {
+  if (!p.confianza && r.manana && (!p.admin || r.manana.ajustado)) {
     var mt = r.manana.horario ? 'entras ' + esc(r.manana.horario) + (r.manana.sede ? ' en ' + esc(r.manana.sede) : '') : 'descansas';
-    manana = r.manana.ajustado ?
-      '<div class="aviso a-warn"><b>Mañana cambia tu horario:</b> ' + mt + (r.manana.motivo ? ' · ' + esc(r.manana.motivo) : '') + '</div>' :
-      (r.manana.publicado ? '<div class="aviso a-ok"><b>Mañana:</b> ' + mt + ' · confirmado</div>' :
-        '<p class="mini centro" style="margin:-6px 0 12px">Mañana: ' + mt + ' · se confirma a las 21:00</p>');
+    manana = r.manana.publicado ? '<div class="aviso a-ok"><b>Mañana:</b> ' + mt + '</div>' :
+      '<p class="mini centro" style="margin:-6px 0 12px">Tu horario de mañana te llega a más tardar a las ' + esc(r.manana.cierre || '21:00') + '.</p>';
   }
 
   var equipo = '';
@@ -2158,7 +2156,7 @@ async function portada(aviso) {
       (e.alertas_ley_semana ? datoIr(e.alertas_ley_semana, 'alertas de jornada esta semana', 'd-crit', 'pantallaReporte()') : '') +
       '</div>' +
       (e.manana_publicado ? '' : '<div class="aviso a-warn" style="cursor:pointer" onclick="pantallaAjustes()">' +
-        '<b>Horarios de mañana sin publicar.</b> Tócalo para asignarlos. A las 21:00 a quien falte se le asigna el horario de respaldo.</div>');
+        '<b>Horarios de mañana sin publicar.</b> Tócalo para asignarlos. A las 21:00 el sistema asigna solo a quien falte.</div>');
   }
 
   var mis = '<div class="rejilla">' +
