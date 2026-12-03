@@ -535,6 +535,7 @@ var MARCA = {
   CORRECCION_PENDIENTE: ['Corrección por confirmar', 'p-warn'], CORREGIDA: ['Salida corregida', 'p-info'],
   CORRECCION_RECHAZADA: ['Corrección rechazada', 'p-crit'],
   SALIDA_AUTOMATICA: ['Salida automática por horario', 'p-info'],
+  POR_AUTORIZAR: ['Salida por autorizar', 'p-warn'], AUTORIZADA: ['Autorizada por dirección', 'p-ok'],
   SIN_COMIDA: ['Sin comida checada', 'p-warn'], SIN_REGRESO: ['Sin regreso de comer', 'p-warn'],
   FUERA_DE_ZONA: ['Fuera de zona', 'p-crit'], OTRO_TELEFONO: ['Otro teléfono', 'p-crit'],
   TELEFONO_COMPARTIDO: ['Teléfono compartido', 'p-crit'], PRECISION_BAJA: ['GPS impreciso', 'p-neutral'],
@@ -828,6 +829,42 @@ async function autorizarAdelantado() {
   var r = await enviar({ accion: 'extra_autorizar', extra: { correo: $('exP').value, jornada: $('exF').value, minutos: minElegidos('exMA'), motivo: $('exMot').value } });
   if (!r.ok) return alertar(r.error, 'a-err');
   await pantallaExtras(); alertar('Autorizado. Ya le avisamos.', 'a-ok');
+}
+
+/* ---------- Salidas automáticas: las autoriza dirección, no la colaboradora ---------- */
+async function pantallaSalidasAuto() {
+  encabezado('Salidas automáticas', 'Por autorizar'); cargando();
+  var r = await enviar({ accion: 'salidas_por_autorizar' });
+  if (!r.ok) return pintar('<div class="aviso a-err">' + esc(r.error) + '</div>' + volver());
+  estado.salidasAuto = r;
+  var pend = r.pendientes.map(function (c, i) {
+    var dia = c.checadas.map(function (k) { return esc(k.nombre) + ' ' + esc(k.hora); }).join(' · ');
+    return '<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><h3 style="margin:0">' + esc(c.nombre) + '</h3>' +
+      pill(['No checó su salida', 'p-warn']) + '</div>' +
+      '<p class="mini" style="margin:6px 0">' + esc(c.fecha_texto) + (dia ? ' · Checó: ' + dia : '') + '</p>' +
+      '<p style="margin:6px 0">El sistema propone su hora programada: <b>' + esc(c.hora) + '</b>. Mientras no la autorice, ese día cuenta sin salida y sin esas horas.</p>' +
+      (c.respuesta ? '<p class="mini">' + esc(c.respuesta) + '</p>' : '') +
+      '<button class="b-dark" onclick="resolverSalidaAuto(' + i + ',true)">Autorizar ' + esc(c.hora) + '</button>' +
+      '<div class="campo" style="margin-top:10px"><label>¿Se fue antes? Hora real de salida</label><input id="saH' + i + '" type="time"></div>' +
+      '<div class="campo"><label>Nota (opcional)</label><input id="saN' + i + '" placeholder="Ej. se retiró a las 15:40 sin avisar"></div>' +
+      '<button class="b-ghost" onclick="resolverSalidaAuto(' + i + ',false)">Registrar hora real</button></div>';
+  }).join('');
+  var rec = r.recientes.map(function (c) {
+    return '<div class="r"><span><b>' + esc(c.nombre) + '</b> · ' + esc(fechaCorta(c.jornada)) + ' · ' + esc(c.hora) +
+      (c.respuesta ? '<br><span class="mini">' + esc(c.respuesta) + '</span>' : '') + '</span>' +
+      pill(c.estado === 'AUTORIZADA' ? ['Autorizada', 'p-ok'] : ['Hora real', 'p-info']) + '</div>';
+  }).join('');
+  pintar((pend ? '<div class="sub-t">Esperando tu autorización</div>' + pend : '<div class="aviso a-ok">No hay salidas por autorizar.</div>') +
+    (rec ? '<div class="sub-t">Últimos 14 días</div><div class="card">' + rec + '</div>' : '') + volver());
+}
+async function resolverSalidaAuto(i, autoriza) {
+  var c = estado.salidasAuto.pendientes[i];
+  var hora = autoriza ? '' : ($('saH' + i).value || '').trim();
+  if (!autoriza && !hora) return alertar('Escriba la hora real de salida.', 'a-err');
+  var r = await enviar({ accion: 'salida_auto_resolver', id: c.id, autoriza: autoriza, hora: hora, nota: ($('saN' + i).value || '').trim() });
+  if (!r.ok) return alertar(r.error, 'a-err');
+  await pantallaSalidasAuto();
+  alertar(autoriza ? 'Autorizada. Le avisamos a ' + c.nombre.split(' ')[0] + '.' : 'Registrada la hora real. ' + c.nombre.split(' ')[0] + ' recibió el aviso.', 'a-ok');
 }
 
 function pantallaChecador(aviso) {
@@ -1375,8 +1412,9 @@ async function pantallaCorrecciones() {
       (pend ? '<button class="b-dark" onclick="responderCorreccion(' + i + ',true)">Sí, es correcto</button>' +
         '<div class="campo" style="margin-top:10px"><label>¿No es correcto? Escribe tu horario real</label><input id="cResp' + i + '" placeholder="' + (c.tipo === 'COMIDA' ? 'Ej. comí de 14:30 a 15:15' : 'Ej. fue a las 17:20') + '"></div>' +
         '<button class="b-ghost" onclick="responderCorreccion(' + i + ',false)">No es correcto</button>' :
-        pill(c.estado === 'CONFIRMADA' ? ['Confirmaste', 'p-ok'] : ['No estuviste de acuerdo', 'p-crit']) +
-        (c.respuesta ? '<p class="mini" style="margin-top:6px">Tu respuesta: «' + esc(c.respuesta) + '»</p>' : '')) +
+        pill(c.estado === 'POR_AUTORIZAR' ? ['En revisión de dirección', 'p-warn'] : c.estado === 'AUTORIZADA' ? ['Autorizada por dirección', 'p-ok'] :
+          c.estado === 'CONFIRMADA' ? ['Confirmaste', 'p-ok'] : ['No estuviste de acuerdo', 'p-crit']) +
+        (c.respuesta && c.estado !== 'POR_AUTORIZAR' && c.estado !== 'AUTORIZADA' ? '<p class="mini" style="margin-top:6px">Tu respuesta: «' + esc(c.respuesta) + '»</p>' : '')) +
       '</div>';
   }).join('') + volver());
 }
@@ -2055,6 +2093,7 @@ async function portada(aviso) {
       datoIr(e.retardos, 'retardos', e.retardos ? 'd-warn' : '', 'pantallaTablero()') +
       datoIr(e.tareas_vencidas, 'tareas vencidas', e.tareas_vencidas ? 'd-crit' : '', 'pantallaTareasEquipo()') +
       (e.sin_comida_semana ? datoIr(e.sin_comida_semana, 'días sin comida checada esta semana', 'd-warn', 'pantallaReporte()') : '') +
+      (e.salidas_por_autorizar ? datoIr(e.salidas_por_autorizar, 'salidas automáticas por autorizar', 'd-warn', 'pantallaSalidasAuto()') : '') +
       (e.sin_salida_semana ? datoIr(e.sin_salida_semana, 'salidas sin checar esta semana', 'd-warn', 'pantallaReporte()') : '') +
       (e.alertas_ley_semana ? datoIr(e.alertas_ley_semana, 'alertas de jornada esta semana', 'd-crit', 'pantallaReporte()') : '') +
       '</div>' +
@@ -2096,6 +2135,8 @@ async function portada(aviso) {
         '<span class="q">' + (s.equipo && s.equipo.docs_por_revisar ? 'Documentos por revisar' : 'Documentos de cada quien') + '</span></button>' +
       '<button class="baldosa' + (s.equipo && s.equipo.extras_pendientes ? ' urge' : '') + '" onclick="pantallaExtras()">Quedarse más tiempo' + badge(s.equipo && s.equipo.extras_pendientes, 'p-warn') +
         '<span class="q">' + (s.equipo && s.equipo.extras_pendientes ? 'Autorizaciones pendientes' : 'Autorizar fuera de horario') + '</span></button>' +
+      (s.equipo && s.equipo.autoriza_salidas ? '<button class="baldosa' + (s.equipo.salidas_por_autorizar ? ' urge' : '') + '" onclick="pantallaSalidasAuto()">Salidas automáticas' +
+        badge(s.equipo.salidas_por_autorizar, 'p-warn') + '<span class="q">' + (s.equipo.salidas_por_autorizar ? 'Por autorizar' : 'Quien no checó su salida') + '</span></button>' : '') +
       '<button class="baldosa" onclick="pantallaKPIsEquipo()">Indicadores (KPI)<span class="q">Cumplimiento por puesto · bonos</span></button>' +
       '<button class="baldosa" onclick="pantallaChecadasDia()">Checadas del día<span class="q">Con foto y ubicación</span></button>' +
       '<button class="baldosa" onclick="pantallaPersonal()">Personal<span class="q">Altas y horarios</span></button>' +
@@ -2238,6 +2279,7 @@ function irA(ver) {
   if (ver === 'checador' && estado.yo) return pantallaChecador();
   if (ver === 'equipo' && estado.yo && estado.yo.perfil.admin) return pantallaTablero();
   if (ver === 'extras' && estado.yo && estado.yo.perfil.admin) return pantallaExtras();
+  if (ver === 'salidas_auto' && estado.yo && estado.yo.perfil.admin) return pantallaSalidasAuto();
   if (ver === 'chat:general') return pantallaCanal('general', 'Equipo · todos');
   if (ver.indexOf('chat:') === 0) return pantallaChat();
   return inicio();
