@@ -1834,7 +1834,8 @@ async function pantallaAjustes(fecha) {
   var estadoPub = !r.personas.length ? '' : !sinPub.length ?
     '<div class="aviso a-ok">✓ Todos publicados. Si cambias a alguien, sólo a ella le llega el aviso de su nuevo horario.</div>' :
     '<div class="aviso a-warn"><b>' + sinPub.length + (sinPub.length === 1 ? ' persona sin publicar' : ' personas sin publicar') + '.</b> ' +
-      'Cada horario se publica por separado con su botón «Publicar»: a esa persona le llega su horario y lo ve en su app.</div>';
+      'Cada horario se publica por separado con su botón «Publicar»: a esa persona le llega su horario y lo ve en su app. ' +
+      'A las 18:00 se publica solo lo que falte: el ajuste guardado o, si no hay, su horario habitual.</div>';
   function opcSedes(sel) {
     return r.sedes.map(function (x) {
       return '<option value="' + esc(x.id) + '"' + (x.id === sel ? ' selected' : '') + '>Llega a ' + esc(x.nombre) + '</option>';
@@ -2139,7 +2140,7 @@ async function portada(aviso) {
     manana = r.manana.ajustado ?
       '<div class="aviso a-warn"><b>Mañana cambia tu horario:</b> ' + mt + (r.manana.motivo ? ' · ' + esc(r.manana.motivo) : '') + '</div>' :
       (r.manana.publicado ? '<div class="aviso a-ok"><b>Mañana:</b> ' + mt + ' · confirmado</div>' :
-        '<p class="mini centro" style="margin:-6px 0 12px">Mañana: ' + mt + ' · por confirmar</p>');
+        '<p class="mini centro" style="margin:-6px 0 12px">Mañana: ' + mt + ' · tu horario habitual, salvo cambio antes de las 18:00</p>');
   }
 
   var equipo = '';
@@ -2157,7 +2158,7 @@ async function portada(aviso) {
       (e.alertas_ley_semana ? datoIr(e.alertas_ley_semana, 'alertas de jornada esta semana', 'd-crit', 'pantallaReporte()') : '') +
       '</div>' +
       (e.manana_publicado ? '' : '<div class="aviso a-warn" style="cursor:pointer" onclick="pantallaAjustes()">' +
-        '<b>Horarios de mañana sin publicar.</b> Tócalo para revisarlos y publicarlos.</div>');
+        '<b>Horarios de mañana sin publicar.</b> Tócalo para revisarlos. A las 18:00 a quien falte se le publica su horario habitual.</div>');
   }
 
   var mis = '<div class="rejilla">' +
