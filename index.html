@@ -535,7 +535,7 @@ var MARCA = {
   CORRECCION_PENDIENTE: ['Corrección por confirmar', 'p-warn'], CORREGIDA: ['Salida corregida', 'p-info'],
   CORRECCION_RECHAZADA: ['Corrección rechazada', 'p-crit'],
   SALIDA_AUTOMATICA: ['Salida automática por horario', 'p-info'],
-  POR_AUTORIZAR: ['Salida por autorizar', 'p-warn'], AUTORIZADA: ['Autorizada por dirección', 'p-ok'],
+  POR_AUTORIZAR: ['Salida por autorizar', 'p-warn'], ANULADA: ['Salida automática anulada', 'p-neutral'], AUTORIZADA: ['Autorizada por dirección', 'p-ok'],
   SIN_COMIDA: ['Sin comida checada', 'p-warn'], SIN_REGRESO: ['Sin regreso de comer', 'p-warn'],
   FUERA_DE_ZONA: ['Fuera de zona', 'p-crit'], OTRO_TELEFONO: ['Otro teléfono', 'p-crit'],
   TELEFONO_COMPARTIDO: ['Teléfono compartido', 'p-crit'], PRECISION_BAJA: ['GPS impreciso', 'p-neutral'],
@@ -852,7 +852,7 @@ async function pantallaSalidasAuto() {
   var rec = r.recientes.map(function (c) {
     return '<div class="r"><span><b>' + esc(c.nombre) + '</b> · ' + esc(fechaCorta(c.jornada)) + ' · ' + esc(c.hora) +
       (c.respuesta ? '<br><span class="mini">' + esc(c.respuesta) + '</span>' : '') + '</span>' +
-      pill(c.estado === 'AUTORIZADA' ? ['Autorizada', 'p-ok'] : ['Hora real', 'p-info']) + '</div>';
+      pill(c.estado === 'AUTORIZADA' ? ['Autorizada', 'p-ok'] : c.estado === 'ANULADA' ? ['Anulada: checó su salida real', 'p-ok'] : ['Hora real', 'p-info']) + '</div>';
   }).join('');
   pintar((pend ? '<div class="sub-t">Esperando tu autorización</div>' + pend : '<div class="aviso a-ok">No hay salidas por autorizar.</div>') +
     (rec ? '<div class="sub-t">Últimos 14 días</div><div class="card">' + rec + '</div>' : '') + volver());
@@ -1471,6 +1471,7 @@ async function pantallaCorrecciones() {
         '<div class="campo" style="margin-top:10px"><label>¿No es correcto? Escribe tu horario real</label><input id="cResp' + i + '" placeholder="' + (c.tipo === 'COMIDA' ? 'Ej. comí de 14:30 a 15:15' : 'Ej. fue a las 17:20') + '"></div>' +
         '<button class="b-ghost" onclick="responderCorreccion(' + i + ',false)">No es correcto</button>' :
         pill(c.estado === 'POR_AUTORIZAR' ? ['En revisión de dirección', 'p-warn'] : c.estado === 'AUTORIZADA' ? ['Autorizada por dirección', 'p-ok'] :
+          c.estado === 'ANULADA' ? ['Anulada: checaste tu salida', 'p-ok'] :
           c.estado === 'CONFIRMADA' ? ['Confirmaste', 'p-ok'] : ['No estuviste de acuerdo', 'p-crit']) +
         (c.respuesta && c.estado !== 'POR_AUTORIZAR' && c.estado !== 'AUTORIZADA' ? '<p class="mini" style="margin-top:6px">Tu respuesta: «' + esc(c.respuesta) + '»</p>' : '')) +
       '</div>';
