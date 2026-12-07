@@ -1850,6 +1850,7 @@ async function pantallaAjustes(fecha) {
       '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:8px 4px 6px">' +
       '<span><span style="font-size:.95rem">' + esc(p.nombre) + '</span>' +
       '<span class="mini mono" style="display:block">' + esc(p.puesto || '') + ' · el sistema asignaría ' + esc(p.base || (p.base_motivo && p.base_motivo.indexOf('Sin historial') === 0 ? '—' : 'descanso')) + '</span>' +
+      (p.contrato ? '<span class="mini" style="display:block;color:var(--warn,#9a6b00)">Contrato: ' + esc(p.contrato) + '</span>' : '') +
       '<span class="mini mono" style="display:block;color:' + (p.semana_min > r.semana_max_min ? 'var(--crit)' : 'var(--ink-3)') + '">Semana: ' +
         hm(p.semana_min) + ' de ' + hm(r.semana_max_min) + ' h' + (p.semana_min > r.semana_max_min ? ' · se pasa del máximo' : '') + '</span></span>' +
       '<span style="display:flex;flex-direction:column;gap:4px;align-items:flex-end">' +
@@ -2008,19 +2009,27 @@ function editarPersona(i) {
       return '<span class="d">' + DIA_LARGO[d] + '</span><input id="h_' + d + '" value="' + esc(p[d] || '') + '" placeholder="descanso" inputmode="text" autocapitalize="off">';
     }).join('') + '</div>' +
     '<button class="b-ghost" onclick="copiarLunes()">Copiar el lunes a martes–viernes</button>' +
-    '<div class="campo" style="margin-top:13px"><label>Minutos de comida</label><input id="pComida" type="number" value="' + esc(p.comida_min || 30) + '"></div>' +
+    '</div>' +
+    '<div class="card"><h3>Lo que dice su contrato</h3><p class="mini">Ni la asignación de horarios ni el sistema pueden salirse de esto. ' +
+      'Déjelo vacío si su contrato no fija límites propios (aplican sólo los de la ley).</p>' +
+    '<div class="campo"><label>Días que trabaja (los demás son descanso fijo)</label><input id="pLimDias" value="' + esc(p.lim_dias || '') + '" placeholder="lun mar mie jue vie sab"></div>' +
+    '<div class="dos"><div class="campo"><label>Entra entre</label><input id="pLimEnt" value="' + esc(p.lim_entrada || '') + '" placeholder="07:00-09:00"></div>' +
+    '<div class="campo"><label>Sale entre</label><input id="pLimSal" value="' + esc(p.lim_salida || '') + '" placeholder="16:00-18:00"></div></div>' +
+    '<div class="dos"><div class="campo"><label>Máx. horas efectivas al día</label><input id="pLimHoras" type="number" value="' + esc(p.lim_horas || '') + '" placeholder="8"></div>' +
+    '<div class="campo"><label>Minutos de comida</label><input id="pComida" type="number" value="' + esc(p.comida_min || 30) + '"></div></div>' +
     '</div>' +
     '<div class="card"><div class="campo"><label>Notas</label><textarea id="pNotas" rows="2">' + esc(p.notas || '') + '</textarea></div>' +
     '<label class="check"><input type="checkbox" id="pActivo"' + (p.activo !== 'NO' ? ' checked' : '') + '> Activo (puede entrar y checar)</label></div>' +
     '<button class="b-dark" onclick="guardarPersona()">Guardar</button>' +
-    (!nuevo && p.dispositivo ? '<button class="b-ghost" onclick="liberarTel(\'' + esc(p.correo) + '\')">Liberar su teléfono (cambió de celular)</button>' : '') +
+    (!nuevo && p.dispositivo ? '<button class="b-ghost" onclick="liberarTel(\'' + esc(p.correo) + '\')">Liberar su(s) teléfono(s) (cambió de celular)</button>' : '') +
     '<button class="b-ghost" onclick="pantallaPersonal()">Cancelar</button>');
 }
 function copiarLunes() { var v = $('h_lun').value; ['mar', 'mie', 'jue', 'vie'].forEach(function (d) { $('h_' + d).value = v; }); }
 async function guardarPersona() {
   var x = { correo: $('pCorreo').value, nombre: $('pNombre').value, puesto: $('pPuesto').value,
             sede_base: $('pSede').value, rol: $('pRol').value, comida_min: $('pComida').value,
-            notas: $('pNotas').value, activo: $('pActivo').checked ? 'SI' : 'NO', confianza: $('pConf').checked ? 'SI' : '' };
+            notas: $('pNotas').value, activo: $('pActivo').checked ? 'SI' : 'NO', confianza: $('pConf').checked ? 'SI' : '',
+            lim_dias: $('pLimDias').value, lim_entrada: $('pLimEnt').value, lim_salida: $('pLimSal').value, lim_horas: $('pLimHoras').value };
   DIAS.forEach(function (d) { x[d] = $('h_' + d).value.replace(/\s/g, '').replace(/[–—]/g, '-'); });
   var r = await enviar({ accion: 'personal_guardar', persona: x });
   if (!r.ok) return alertar(r.error, 'a-err');
