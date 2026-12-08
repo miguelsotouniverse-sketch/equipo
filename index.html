@@ -1872,12 +1872,13 @@ async function pantallaAjustes(fecha) {
   }
   var filas = r.personas.map(function (p, i) {
     var val = p.ajuste ? p.ajuste.horario : p.base;
-    var sedeSel = (p.ajuste && p.ajuste.sede) || p.sede_base;
+    var sedeSel = (p.ajuste && p.ajuste.sede) || p.base_sede || p.sede_base;
     var desc = p.ajuste && !p.ajuste.horario;
     return '<div class="persona abierto" style="padding:4px 0 10px">' +
       '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:8px 4px 6px">' +
       '<span><span style="font-size:.95rem">' + esc(p.nombre) + '</span>' +
       '<span class="mini mono" style="display:block">' + esc(p.puesto || '') + ' · el sistema asignaría ' + esc(p.base || (p.base_motivo && p.base_motivo.indexOf('Sin historial') === 0 ? '—' : 'descanso')) + '</span>' +
+      (!p.ajuste && p.base_motivo && p.base_motivo.indexOf('Sin historial') !== 0 ? '<span class="mini" style="display:block">' + esc(p.base_motivo.replace(/^Asignado por el sistema:?\s*/, '')) + '</span>' : '') +
       (p.contrato ? '<span class="mini" style="display:block;color:var(--warn,#9a6b00)">Contrato: ' + esc(p.contrato) + '</span>' : '') +
       '<span class="mini mono" style="display:block" id="semN' + i + '"></span></span>' +
       '<span style="display:flex;flex-direction:column;gap:4px;align-items:flex-end">' +
