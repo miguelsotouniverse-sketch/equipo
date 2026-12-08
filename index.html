@@ -1987,7 +1987,7 @@ async function pantallaPersonal() {
 
 function editarPersona(i) {
   var r = estado.personal;
-  var p = i >= 0 ? r.personal[i] : { correo: '', nombre: '', puesto: '', rol: 'COLABORADOR', sede_base: (r.sedes[0] || {}).id, comida_min: '30', activo: 'SI' };
+  var p = i >= 0 ? r.personal[i] : { correo: '', nombre: '', puesto: '', rol: 'COLABORADOR', sede_base: (r.sedes[0] || {}).id, comida_min: '60', activo: 'SI' };
   var nuevo = i < 0;
   encabezado(nuevo ? 'Alta de personal' : p.nombre, 'Personal');
   var sedes = r.sedes.map(function (s) {
@@ -2021,7 +2021,7 @@ function editarPersona(i) {
     '<div class="dos"><div class="campo"><label>Entra entre</label><input id="pLimEnt" value="' + esc(p.lim_entrada || '') + '" placeholder="07:00-09:00"></div>' +
     '<div class="campo"><label>Sale entre</label><input id="pLimSal" value="' + esc(p.lim_salida || '') + '" placeholder="16:00-18:00"></div></div>' +
     '<div class="dos"><div class="campo"><label>Máx. horas efectivas al día</label><input id="pLimHoras" type="number" value="' + esc(p.lim_horas || '') + '" placeholder="8"></div>' +
-    '<div class="campo"><label>Minutos de comida</label><input id="pComida" type="number" value="' + esc(p.comida_min || 30) + '"></div></div>' +
+    '<div class="campo"><label>Comida</label><input id="pComida" type="hidden" value="60"><p class="mini" style="margin:8px 0 0">1 hora completa (igual para todos; se descuenta completa aunque regrese antes)</p></div></div>' +
     '</div>' +
     '<div class="card"><div class="campo"><label>Notas</label><textarea id="pNotas" rows="2">' + esc(p.notas || '') + '</textarea></div>' +
     '<label class="check"><input type="checkbox" id="pActivo"' + (p.activo !== 'NO' ? ' checked' : '') + '> Activo (puede entrar y checar)</label></div>' +
