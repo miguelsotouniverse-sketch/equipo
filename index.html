@@ -1879,8 +1879,7 @@ async function pantallaAjustes(fecha) {
       '<span><span style="font-size:.95rem">' + esc(p.nombre) + '</span>' +
       '<span class="mini mono" style="display:block">' + esc(p.puesto || '') + ' · el sistema asignaría ' + esc(p.base || (p.base_motivo && p.base_motivo.indexOf('Sin historial') === 0 ? '—' : 'descanso')) + '</span>' +
       (p.contrato ? '<span class="mini" style="display:block;color:var(--warn,#9a6b00)">Contrato: ' + esc(p.contrato) + '</span>' : '') +
-      '<span class="mini mono" style="display:block;color:' + (p.semana_min > r.semana_max_min ? 'var(--crit)' : 'var(--ink-3)') + '">Semana: ' +
-        hm(p.semana_min) + ' de ' + hm(r.semana_max_min) + ' h' + (p.semana_min > r.semana_max_min ? ' · se pasa del máximo' : '') + '</span></span>' +
+      '<span class="mini mono" style="display:block" id="semN' + i + '"></span></span>' +
       '<span style="display:flex;flex-direction:column;gap:4px;align-items:flex-end">' +
         (p.publicado ? pill(['Publicado · ' + String(p.publicado.autor || '').split(' ')[0].replace('Dr.', 'Dr. Soto'), 'p-ok']) : pill(['Sin publicar', 'p-neutral'])) +
         (p.ajuste ? pill(['Ajustado' + (p.ajuste.autor ? ' · ' + p.ajuste.autor.split(' ')[0].replace('Dr.', 'Dr. Soto') : ''), 'p-warn']) : '') + '</span></div>' +
@@ -1916,12 +1915,29 @@ async function pantallaAjustes(fecha) {
   r.personas.forEach(function (p, i) { if ($('aj' + i)) pintaFila(i); });
 }
 /* Pinta el estado Trabaja/Descansa de la fila i a partir de su valor oculto. */
+/* Semana (lun–dom): lo que ya lleva antes de este día + lo que se le está
+   asignando este día. Los días siguientes no se cuentan: aún no tienen horario. */
+function efectivosDe(v) {
+  var m = String(v || '').replace(/\s/g, '').match(/^(\d{1,2}):(\d{2})-(\d{1,2}):(\d{2})$/);
+  if (!m) return 0;
+  var a = +m[1] * 60 + +m[2], b = +m[3] * 60 + +m[4]; if (b <= a) b += 1440;
+  var d = b - a; return d > 360 ? d - 60 : d;
+}
+function pintaSemana(i) {
+  var r = estado.ajustes, p = r.personas[i], el = $('semN' + i);
+  if (!el) return;
+  var dia = efectivosDe($('aj' + i).value), tot = (p.semana_hecha || 0) + dia, pasa = tot > r.semana_max_min;
+  el.style.color = pasa ? 'var(--crit)' : 'var(--ink-3)';
+  el.textContent = 'Semana: lleva ' + hm(p.semana_hecha || 0) + ' + este día ' + hm(dia) + ' = ' + hm(tot) + ' de ' + hm(r.semana_max_min) + ' h' +
+    (pasa ? ' · se pasa del máximo' : '');
+}
 function pintaFila(i) {
   var v = $('aj' + i).value, trabaja = !!v, m = v.match(/^(\d{1,2}:\d{2})-(\d{1,2}:\d{2})$/);
   $('ajT' + i).style.cssText = trabaja ? '' : 'background:var(--surface);color:var(--ink);border:1px solid var(--rule)';
   $('ajD' + i).style.cssText = trabaja ? 'background:var(--surface);color:var(--ink);border:1px solid var(--rule)' : '';
   $('ajH' + i).style.display = trabaja ? '' : 'none';
   if (m) { $('ajI' + i).value = m[1].padStart(5, '0'); $('ajF' + i).value = m[2].padStart(5, '0'); }
+  pintaSemana(i);
 }
 function ponTrabaja(i, si) {
   var p = estado.ajustes.personas[i];
@@ -1931,6 +1947,7 @@ function ponTrabaja(i, si) {
 function sincAj(i) {
   var a = $('ajI' + i).value, b = $('ajF' + i).value;
   if (a && b) $('aj' + i).value = a + '-' + b;
+  pintaSemana(i);
 }
 function todosA(id) {
   if (!id) return;
