@@ -763,9 +763,11 @@ function tarjetaQuedarme(r, toca) {
   if (x.pendiente) return '<div class="aviso a-neutral" style="margin-top:12px">' + txt +
     (x.pendiente_auto ? ' Ya pasó tu horario: se le preguntó a gerencia si puedes quedarte. <b>Esperando autorización</b>; si no la necesitas, checa tu salida.' :
       ' Pediste quedarte ' + hm(x.pendiente) + ' h más: <b>esperando autorización</b>.') + '</div>';
+  if (x.paso_hora) return '<div class="aviso a-warn" style="margin-top:12px">' + txt +
+    ' <b>Ya pasó tu hora de salida: checa tu salida.</b> El tiempo extra se pide antes de tu hora; lo que te quedes sin autorización no cuenta.</div>';
   return '<div class="aviso a-neutral" style="margin-top:12px">' + txt +
     (x.rechazado ? ' <b>No se autorizó</b> que te quedes más' + (x.respuesta ? ': ' + esc(x.respuesta) : '') + '.' : '') +
-    ' Para quedarte más tiempo necesitas autorización.' +
+    ' Si vas a necesitar quedarte, pídelo <b>antes de las ' + esc(x.hasta) + '</b>. Sin autorización, el tiempo después de tu hora no cuenta.' +
     '<button class="b-ghost" style="margin-top:8px" onclick="pantallaPedirMas()">Pedir quedarme más tiempo</button></div>';
 }
 function chipsMin(id, sel) {
@@ -776,7 +778,8 @@ function chipsMin(id, sel) {
 function minElegidos(id) { var b = document.querySelector('#' + id + ' .chip.on'); return b ? Number(b.dataset.m) : 0; }
 function pantallaPedirMas() {
   encabezado('Quedarme más tiempo', 'Checador');
-  pintar('<div class="card"><p class="mini">Quedarte después de tu horario siempre necesita autorización de dirección o gerencia. Les suena en su teléfono y te avisa la app.</p>' +
+  var xh = estado.yo && estado.yo.extra ? estado.yo.extra.hasta : '';
+  pintar('<div class="card"><p class="mini">Quedarte después de tu horario necesita autorización de dirección o gerencia, y <b>se pide antes de tu hora de salida' + (xh ? ' (' + esc(xh) + ')' : '') + '</b>. Les suena en su teléfono y te avisa la app. Si no te lo autorizan, sales a tu hora; el tiempo que te quedes sin autorización no cuenta.</p>' +
     '<div class="campo"><label>¿Cuánto tiempo más?</label>' + chipsMin('pmMin', 60) + '</div>' +
     '<div class="campo"><label>¿Por qué?</label><input id="pmMotivo" placeholder="Ej. paciente en recuperación, cirugía se alargó"></div></div>' +
     '<button class="b-dark" id="pmBtn" onclick="enviarPedirMas()">Pedir autorización</button>' +
@@ -806,7 +809,8 @@ async function pantallaExtras() {
   }).join('');
   var rec = r.recientes.map(function (e) {
     return '<div class="r"><span><b>' + esc(e.nombre) + '</b> · ' + esc(fechaCorta(e.jornada)) +
-      '<br><span class="mini">' + (e.estado === 'AUTORIZADO' ? hm(e.minutos) + ' h · autorizó ' : 'No autorizado · ') + esc(e.respondio || '') +
+      '<br><span class="mini">' + (e.estado === 'AUTORIZADO' ? hm(e.minutos) + ' h · autorizó ' : e.estado === 'CANCELADO' ? 'Cancelada · ' : 'No autorizado · ') + esc(e.respondio || '') +
+      (e.autorizo ? ' (' + esc(e.autorizo) + ')' : '') +
       (e.motivo ? ' · ' + esc(e.motivo) : '') + '</span></span>' + pill(e.estado === 'AUTORIZADO' ? ['Autorizado', 'p-ok'] : ['No', 'p-neutral']) + '</div>';
   }).join('');
   pintar((pend ? '<div class="sub-t">Esperando tu respuesta</div>' + pend : '<div class="aviso a-ok">No hay solicitudes pendientes.</div>') +
@@ -829,6 +833,25 @@ async function autorizarAdelantado() {
   var r = await enviar({ accion: 'extra_autorizar', extra: { correo: $('exP').value, jornada: $('exF').value, minutos: minElegidos('exMA'), motivo: $('exMot').value } });
   if (!r.ok) return alertar(r.error, 'a-err');
   await pantallaExtras(); alertar('Autorizado. Ya le avisamos.', 'a-ok');
+}
+
+/* ---------- Bitácora de autorizaciones (sólo dirección) ---------- */
+var ACC_BIT = { EXTRA_AUTORIZA: 'Autorizó quedarse más', EXTRA_RECHAZA: 'Rechazó quedarse más', EXTRA_ADELANTADO: 'Autorizó por adelantado',
+  SALIDA_AUTO_AUTORIZA: 'Autorizó salida automática', SALIDA_AUTO_CORRIGE: 'Corrigió salida automática',
+  MEDIDA_APLICA: 'Aplicó medida', MEDIDA_DESCARTA: 'Descartó medida', OMISION_JUSTIFICA: 'Justificó omisión' };
+async function pantallaBitacora() {
+  encabezado('Bitácora de autorizaciones', 'Quién autorizó qué'); cargando();
+  var r = await enviar({ accion: 'bitacora' });
+  if (!r.ok) return pintar('<div class="aviso a-err">' + esc(r.error) + '</div>' + volver());
+  var filasB = r.registros.map(function (b) {
+    var d = new Date(b.ts);
+    return '<div class="r"><span><b>' + esc(ACC_BIT[b.accion] || b.accion) + '</b> · ' + esc(b.persona || '') +
+      '<br><span class="mini">' + esc(d.toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' })) + ' · ' + esc(b.correo) +
+      ' · ' + esc(b.dispositivo) + (b.sesion_desde ? ' (sesión desde ' + esc(b.sesion_desde) + ')' : '') +
+      (b.detalle ? '<br>' + esc(b.detalle) : '') + '</span></span></div>';
+  }).join('');
+  pintar('<div class="aviso a-neutral">Cada autorización queda con el correo y el dispositivo desde donde se hizo. Nadie puede editarla desde la app.</div>' +
+    (filasB ? '<div class="card">' + filasB + '</div>' : '<div class="aviso a-ok">Todavía no hay registros.</div>') + volver());
 }
 
 /* ---------- Salidas automáticas: las autoriza dirección, no la colaboradora ---------- */
@@ -2212,6 +2235,7 @@ async function portada(aviso) {
         badge(s.equipo.salidas_por_autorizar, 'p-warn') + '<span class="q">' + (s.equipo.salidas_por_autorizar ? 'Por autorizar' : 'Quien no checó su salida') + '</span></button>' : '') +
       (s.equipo && s.equipo.autoriza_salidas ? '<button class="baldosa' + (s.equipo.disciplina_pendientes ? ' urge' : '') + '" onclick="pantallaDisciplina()">Omisiones de checada' +
         badge(s.equipo.disciplina_pendientes, 'p-crit') + '<span class="q">' + (s.equipo.disciplina_pendientes ? 'Medidas por resolver' : 'Art. 15 del Reglamento') + '</span></button>' : '') +
+      (estado.yo && estado.yo.perfil.rol === 'DIRECTOR' ? '<button class="baldosa" onclick="pantallaBitacora()">Bitácora de autorizaciones<span class="q">Quién autorizó qué y desde dónde</span></button>' : '') +
       '<button class="baldosa" onclick="pantallaKPIsEquipo()">Indicadores (KPI)<span class="q">Cumplimiento por puesto · bonos</span></button>' +
       '<button class="baldosa" onclick="pantallaChecadasDia()">Checadas del día<span class="q">Con foto y ubicación</span></button>' +
       '<button class="baldosa" onclick="pantallaPersonal()">Personal<span class="q">Altas y horarios</span></button>' +
