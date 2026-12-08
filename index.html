@@ -1407,7 +1407,12 @@ function detallePersona(i) {
         '<div class="det">' + (d.min_extra ? '<p class="mini" style="padding-left:12px">Tiempo extra: ' + hm(d.extra_doble) + ' al doble · ' +
           hm(d.extra_triple) + ' al triple' + (d.extra_exceso ? ' · <b style="color:var(--crit)">' + hm(d.extra_exceso) + ' fuera de la ley</b>' : '') +
           ' (programadas ' + hm(d.min_programados) + ')' + (d.min_autorizado ? ' · autorizado quedarse ' + hm(d.min_autorizado) + ' h' : '') +
-          (d.min_redondeo ? ' · no se cuentan ' + d.min_redondeo + ' min antes/después de su horario' : '') + '</p>' : '') +
+          '</p>' : '') +
+        (d.min_no_contado ? '<p class="mini" style="padding-left:12px">No se cuentan ' + hm(d.min_no_contado) + ' h de su tiempo dentro' +
+          (d.min_llego_antes ? ' · llegó ' + d.min_llego_antes + ' min antes' : '') +
+          (d.min_quedo_sin_aut ? ' · se quedó ' + d.min_quedo_sin_aut + ' min sin autorización' : '') +
+          (d.comida_desc && d.comida_desc > (d.min_comida || 0) ? ' · ' + (d.min_comida != null ? 'comió ' + d.min_comida + ' min' : 'no checó comida') + ', se descuentan ' + d.comida_desc : '') +
+          '. Real: ' + hm(d.min_reales) + ' h.</p>' : '') +
         (d.checadas.length ? d.checadas.map(filaChecada).join('') : '<p class="mini" style="padding-left:12px">Sin checadas.</p>') +
         (d.llegada && !d.salida_comida && !d.confianza && (d.marcas.indexOf('SIN_COMIDA') >= 0 || d.marcas.indexOf('SIN_SALIDA') >= 0) ?
           '<button class="b-ghost" style="margin:8px 0 4px" onclick="pantallaCorregir(' + i + ',\'' + d.fecha + '\',\'COMIDA\')">Registrar comida olvidada</button>' : '') +
