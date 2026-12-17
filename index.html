@@ -329,6 +329,36 @@ label.check input{width:19px;height:19px;margin:1px 0 0;flex:0 0 auto;accent-col
 .dato.d-crit{border-color:rgba(163,63,48,.35);background:var(--tint-crit)}
 .dato.d-warn{border-color:rgba(181,132,43,.35)}
 
+/* Puntualidad: semáforo personal y ranking de la quincena */
+.semaf{display:flex;gap:14px;align-items:center;background:var(--surface);border:1px solid var(--rule);
+  border-radius:10px;padding:13px 15px;margin-bottom:14px;cursor:pointer;width:100%;text-align:left;
+  font-family:inherit;color:inherit}
+.semaf:active{background:var(--surface-2)}
+.semaf .luces{display:flex;flex-direction:column;gap:4px;background:var(--ink);border-radius:9px;padding:6px 5px;flex:0 0 auto}
+.semaf .luz{width:15px;height:15px;border-radius:50%;background:#2a2d2b}
+.semaf .luz.on.v{background:#4FAF6F;box-shadow:0 0 8px rgba(79,175,111,.7)}
+.semaf .luz.on.a{background:#E0A53A;box-shadow:0 0 8px rgba(224,165,58,.7)}
+.semaf .luz.on.r{background:#D2503B;box-shadow:0 0 8px rgba(210,80,59,.7)}
+.semaf .t{flex:1;min-width:0}
+.semaf .t b{font-weight:500;display:block}
+.semaf .t span{font-size:.82rem;color:var(--ink-3);display:block;line-height:1.35}
+.semaf .lug{font-family:'IBM Plex Mono',monospace;font-size:1.6rem;line-height:1;text-align:right;flex:0 0 auto}
+.semaf .lug small{display:block;font-size:.6rem;letter-spacing:.1em;color:var(--ink-3);margin-top:4px}
+.semaf.sv{border-color:rgba(63,111,82,.35)} .semaf.sa{border-color:rgba(181,132,43,.45);background:var(--tint-warn)}
+.semaf.sr{border-color:rgba(163,63,48,.4);background:var(--tint-crit)}
+.rank{list-style:none;margin:0;padding:0}
+.rank li{display:flex;align-items:center;gap:12px;padding:10px 4px;border-bottom:1px solid var(--rule-soft)}
+.rank li:last-child{border-bottom:0}
+.rank li.yo{background:var(--tint-accent);border-radius:8px;padding-left:8px;padding-right:8px}
+.rank .pos{font-family:'IBM Plex Mono',monospace;width:30px;text-align:center;flex:0 0 auto;font-size:1rem}
+.rank .pos.m1,.rank .pos.m2,.rank .pos.m3{font-size:1.25rem}
+.rank .nom{flex:1;min-width:0}
+.rank .nom div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rank .nom span{font-size:.74rem;color:var(--ink-3);display:block}
+.rank .pct{font-family:'IBM Plex Mono',monospace;flex:0 0 auto;text-align:right}
+.rank .barra{height:4px;background:var(--surface-2);border-radius:2px;margin-top:5px;overflow:hidden}
+.rank .barra i{display:block;height:100%;background:var(--accent-deep)}
+
 /* Las acciones, sin párrafo. El nombre del botón tiene que bastar; si no
    basta, el nombre está mal, no le falta un párrafo. */
 .rejilla{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
@@ -890,10 +920,81 @@ async function resolverSalidaAuto(i, autoriza) {
   alertar(autoriza ? 'Autorizada. Le avisamos a ' + c.nombre.split(' ')[0] + '.' : 'Registrada la hora real. ' + c.nombre.split(' ')[0] + ' recibió el aviso.', 'a-ok');
 }
 
+/* ---------- Puntualidad: semáforo y ranking de la quincena ---------- */
+var SEMAF = { VERDE: ['Verde', 'p-ok'], AMARILLO: ['Amarillo', 'p-warn'], ROJO: ['Rojo', 'p-crit'] };
+async function pantallaPuntualidad(fecha) {
+  encabezado('Puntualidad', 'Ranking de la quincena'); cargando();
+  var r = await enviar({ accion: 'puntualidad', fecha: fecha || '' });
+  if (!r.ok) return pintar('<div class="aviso a-err">' + esc(r.error) + '</div>' + volver());
+  estado.punt = r;
+  var yo = r.ranking.filter(function (x) { return x.yo; })[0];
+  var empieza = r.cuenta_desde > r.hoy;
+  var rango = fechaCorta(r.desde) + ' – ' + fechaCorta(r.hasta);
+  var prev = sumarDiasJS(r.desde, -1), sig = sumarDiasJS(r.hasta, 1);
+  var nav = '<div class="dos" style="margin-bottom:12px"><button class="b-ghost" style="margin:0" onclick="pantallaPuntualidad(\'' + prev + '\')">‹ Quincena anterior</button>' +
+    (r.hasta < r.hoy ? '<button class="b-ghost" style="margin:0" onclick="pantallaPuntualidad(\'' + sig + '\')">Siguiente ›</button>' : '<span></span>') + '</div>';
+  var mio = '';
+  if (yo && yo.semaforo) {
+    var det = (yo.lista || []).map(function (x) {
+      return '<div class="r"><span>' + esc(fechaCorta(x.fecha)) + ' · entrada ' + esc(x.llegada) + '<br><span class="mini">Horario ' + esc(x.horario) +
+        (x.justificado ? ' · justificado: ' + esc(x.nota) : '') + '</span></span>' + pill(x.justificado ? ['Justificado', 'p-neutral'] : [x.min + ' min', 'p-warn']) + '</div>';
+    }).join('');
+    mio = '<div class="card"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><h3 style="margin:0">Tu semáforo</h3>' +
+      pill(empieza ? ['Empieza ' + fechaCorta(r.cuenta_desde), 'p-neutral'] : SEMAF[yo.semaforo]) + '</div>' +
+      '<p class="mini" style="margin:6px 0 0">' + (yo.retardos ? yo.retardos + (yo.retardos === 1 ? ' retardo' : ' retardos') + ' · ' + yo.min + ' min acumulados' : 'Sin retardos') +
+      (yo.dias ? ' · ' + yo.dias + (yo.dias === 1 ? ' día' : ' días') + ' trabajados' : '') + '</p>' + (det ? '<div style="margin-top:8px">' + det + '</div>' : '') + '</div>';
+  }
+  var medalla = { 1: '🥇', 2: '🥈', 3: '🥉' };
+  var filas = r.ranking.map(function (x, i) {
+    var pos = x.lugar ? (medalla[x.lugar] || x.lugar + 'º') : '–';
+    var extra = r.direccion && x.semaforo ? ' ' + pill(SEMAF[x.semaforo]) : '';
+    var sub = x.dias ? x.dias + (x.dias === 1 ? ' día' : ' días') + (r.direccion && x.retardos ? ' · ' + x.retardos + ' ret. · ' + x.min + ' min' : '') : 'Sin días aún';
+    return '<li class="' + (x.yo ? 'yo' : '') + '"' + (r.direccion ? ' style="cursor:pointer" onclick="detallePunt(' + i + ')"' : '') + '>' +
+      '<span class="pos m' + (x.lugar || 0) + '">' + pos + '</span>' +
+      '<span class="nom"><div>' + esc(x.nombre) + (x.yo ? ' · tú' : '') + '</div><span>' + sub + '</span>' +
+      (x.pct != null ? '<div class="barra"><i style="width:' + x.pct + '%"></i></div>' : '') + '</span>' +
+      '<span class="pct">' + (x.pct != null ? x.pct + '%' : '') + extra + '</span></li>';
+  }).join('');
+  pintar(nav + '<p class="mini" style="margin:0 0 12px">Quincena ' + esc(rango) + '. ' +
+    (empieza ? 'El conteo empieza el ' + esc(fechaCorta(r.cuenta_desde)) + '. ' : '') +
+    'El lugar se da por el porcentaje de días que llegaste a tu hora asignada; en empate, gana quien acumula menos minutos. Sin tolerancia.</p>' +
+    mio + '<div class="sub-t">Ranking</div><div class="card"><ul class="rank">' + filas + '</ul></div>' +
+    '<p class="mini" style="margin:4px 0 14px">Verde: sin retardos. Amarillo: menos de ' + r.rojo_min + ' min acumulados. Rojo: ' + r.rojo_min + ' min o ' + r.rojo_ret +
+    ' retardos en la quincena; dirección revisa el caso y escucha tu versión. Cada quien ve sólo su propio semáforo.</p>' +
+    '<div id="pDet"></div>' + volver());
+}
+function sumarDiasJS(f, n) {
+  var d = new Date(f + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10);
+}
+function detallePunt(i) {
+  var x = estado.punt.ranking[i], el = $('pDet'); if (!el || !x.lista) return;
+  var puede = estado.resumen && estado.resumen.equipo && estado.resumen.equipo.autoriza_salidas;
+  var det = x.lista.map(function (d, j) {
+    return '<div class="r"><span>' + esc(fechaCorta(d.fecha)) + ' · entrada ' + esc(d.llegada) + '<br><span class="mini">Horario ' + esc(d.horario) +
+      (d.justificado ? ' · ' + esc(d.nota) : '') + '</span></span>' +
+      (d.justificado ? pill(['Justificado', 'p-neutral']) : pill([d.min + ' min', 'p-warn']) +
+        (puede ? ' <button class="b-ghost" style="width:auto;margin:0 0 0 6px;padding:6px 10px" onclick="justificarRetardo(' + i + ',' + j + ')">Justificar</button>' : '')) + '</div>';
+  }).join('');
+  el.innerHTML = '<div class="card"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><h3 style="margin:0">' + esc(x.nombre) + '</h3>' +
+    pill(SEMAF[x.semaforo]) + '</div><p class="mini" style="margin:6px 0">' + (x.retardos ? x.retardos + ' retardos · ' + x.min + ' min' : 'Sin retardos en la quincena') +
+    '. Justifique sólo los retrasos por una actividad de trabajo autorizada (art. 14).</p>' + det + '</div>';
+  el.scrollIntoView({ behavior: 'smooth' });
+}
+async function justificarRetardo(i, j) {
+  var x = estado.punt.ranking[i], d = x.lista[j];
+  var nota = prompt('¿Qué actividad autorizada causó el retraso del ' + fechaCorta(d.fecha) + '?');
+  if (!nota || nota.trim().length < 3) return;
+  var r = await enviar({ accion: 'retardo_justificar', correo: x.correo, jornada: d.fecha, nota: nota.trim() });
+  if (!r.ok) return alertar(r.error, 'a-err');
+  await pantallaPuntualidad(estado.punt.desde);
+  alertar('Justificado.' + (r.descartadas ? ' Se descartó la revisión que había generado.' : ''), 'a-ok');
+}
+
 /* ---------- Omisiones de checada → medidas (art. 15 del Reglamento) ---------- */
-var NIVEL_DISC = { VERBAL: ['Amonestación verbal', 'p-warn'], ESCRITA: ['Amonestación escrita', 'p-crit'], SUSPENSION: ['Suspensión de 1 día', 'p-crit'] };
+var NIVEL_DISC = { VERBAL: ['Amonestación verbal', 'p-warn'], ESCRITA: ['Amonestación escrita', 'p-crit'], SUSPENSION: ['Suspensión de 1 día', 'p-crit'],
+  RETARDOS: ['Retardos · revisión formal', 'p-crit'] };
 async function pantallaDisciplina() {
-  encabezado('Omisiones de checada', 'Art. 15 del Reglamento'); cargando();
+  encabezado('Medidas disciplinarias', 'Omisiones (art. 15) y retardos (art. 21)'); cargando();
   var r = await enviar({ accion: 'disciplina_ver' });
   if (!r.ok) return pintar('<div class="aviso a-err">' + esc(r.error) + '</div>' + volver());
   estado.disc = r;
@@ -904,7 +1005,7 @@ async function pantallaDisciplina() {
       'Notifique el acta (eso le avisa los hechos), cite a la persona con al menos 24 h, escuche su versión y, ya firmada, márquela como aplicada.';
     return '<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><h3 style="margin:0">' + esc(d.nombre) + '</h3>' +
       pill(NIVEL_DISC[d.nivel]) + '</div>' +
-      '<p class="mini" style="margin:6px 0">Días con omisión: ' + d.omisiones.map(fechaCorta).map(esc).join(' · ') + '</p>' +
+      '<p class="mini" style="margin:6px 0">' + (d.nivel === 'RETARDOS' ? 'Días con retardo (quincena del ' + esc(fechaCorta(d.fecha)) + ')' : 'Días con omisión') + ': ' + d.omisiones.map(fechaCorta).map(esc).join(' · ') + '</p>' +
       '<p style="margin:6px 0">' + pasos + '</p>' + acta +
       '<div class="campo" style="margin-top:10px"><label>Nota</label><input id="dN' + i + '" placeholder="' + (d.nivel === 'VERBAL' ? 'Ej. se le habló el 11 dic' : 'Ej. firmó el acta con testigos') + '"></div>' +
       '<div class="dos"><button class="b-dark" style="margin:0" onclick="resolverDisc(' + i + ',true)">' + (d.nivel === 'VERBAL' ? 'Ya se la di' : 'Marcar aplicada') + '</button>' +
@@ -927,7 +1028,7 @@ async function pantallaDisciplina() {
       pill(d.estado === 'APLICADA' ? ['Aplicada', 'p-ok'] : ['Descartada', 'p-neutral']) + '</div>';
   }).join('');
   pintar('<p class="mini" style="margin:0 0 12px">Cuenta días con checada omitida no justificada en 30 días: 1º recordatorio, 2º amonestación verbal, 3º amonestación escrita; ' +
-    'otra omisión en los 90 días siguientes a una escrita, suspensión de un día. El sistema sólo propone; usted decide. Cuenta desde el ' + esc(fechaCorta(r.desde)) + '.</p>' +
+    'otra omisión en los 90 días siguientes a una escrita, suspensión de un día. Retardos: 20 min o 4 retardos en la quincena abren una revisión formal con acta en borrador. El sistema sólo propone; usted decide. Omisiones cuentan desde el ' + esc(fechaCorta(r.desde)) + '.</p>' +
     (pend ? '<div class="sub-t">Por resolver</div>' + pend : '<div class="aviso a-ok">No hay medidas por resolver.</div>') +
     (gente ? '<div class="sub-t">Últimos 30 días</div>' + gente : '') +
     (rec ? '<div class="sub-t">Resueltas · 90 días</div><div class="card">' + rec + '</div>' : '') + volver());
@@ -2204,15 +2305,32 @@ async function portada(aviso) {
       datoIr(e.dentro, 'trabajando', 'd-ok', 'pantallaTablero()') +
       datoIr(e.no_llega, 'no han llegado', e.no_llega ? 'd-crit' : '', 'pantallaTablero()') +
       datoIr(e.retardos, 'retardos', e.retardos ? 'd-warn' : '', 'pantallaTablero()') +
+      (s.puntualidad && s.puntualidad.rojos ? datoIr(s.puntualidad.rojos, 'en semáforo rojo esta quincena', 'd-crit', 'pantallaPuntualidad()') : '') +
       datoIr(e.tareas_vencidas, 'tareas vencidas', e.tareas_vencidas ? 'd-crit' : '', 'pantallaTareasEquipo()') +
       (e.sin_comida_semana ? datoIr(e.sin_comida_semana, 'días sin comida checada esta semana', 'd-warn', 'pantallaReporte()') : '') +
-      (e.disciplina_pendientes ? datoIr(e.disciplina_pendientes, 'medidas por omisión de checada', 'd-crit', 'pantallaDisciplina()') : '') +
+      (e.disciplina_pendientes ? datoIr(e.disciplina_pendientes, 'medidas disciplinarias por resolver', 'd-crit', 'pantallaDisciplina()') : '') +
       (e.salidas_por_autorizar ? datoIr(e.salidas_por_autorizar, 'salidas automáticas por autorizar', 'd-warn', 'pantallaSalidasAuto()') : '') +
       (e.sin_salida_semana ? datoIr(e.sin_salida_semana, 'salidas sin checar esta semana', 'd-warn', 'pantallaReporte()') : '') +
       (e.alertas_ley_semana ? datoIr(e.alertas_ley_semana, 'alertas de jornada esta semana', 'd-crit', 'pantallaReporte()') : '') +
       '</div>' +
       (e.manana_publicado ? '' : '<div class="aviso a-warn" style="cursor:pointer" onclick="pantallaAjustes()">' +
         '<b>Horarios de mañana sin publicar.</b> Tócalo para asignarlos. A las 21:00 el sistema asigna solo a quien falte.</div>');
+  }
+
+  var semaf = '';
+  var pu = s.puntualidad;
+  if (pu && pu.mio && !p.confianza) {
+    var m = pu.mio, cls = { VERDE: 'v', AMARILLO: 'a', ROJO: 'r' }[m.semaforo];
+    var empieza = pu.cuenta_desde > ahoraLocal().slice(0, 10);
+    var txt = empieza ? ['Empieza el ' + fechaCorta(pu.cuenta_desde), 'Desde ese día cada minuto de retardo cuenta. Sin tolerancia.'] :
+      m.semaforo === 'VERDE' ? ['Vas perfecta', 'Sin retardos en la quincena. ¡Sigue así!'] :
+      m.semaforo === 'AMARILLO' ? ['Cuidado: ' + m.min + ' min de retardo', m.retardos + (m.retardos === 1 ? ' retardo' : ' retardos') + ' en la quincena. Con 20 min o 4 retardos pasas a rojo.'] :
+      ['Semáforo rojo: ' + m.min + ' min', m.retardos + ' retardos en la quincena. Dirección revisará tu caso y podrás dar tu versión.'];
+    semaf = '<button class="semaf s' + (empieza ? 'v' : cls) + '" onclick="pantallaPuntualidad()">' +
+      '<span class="luces"><i class="luz r' + (!empieza && cls === 'r' ? ' on' : '') + '"></i><i class="luz a' + (!empieza && cls === 'a' ? ' on' : '') + '"></i>' +
+      '<i class="luz v' + (empieza || cls === 'v' ? ' on' : '') + '"></i></span>' +
+      '<span class="t"><b>' + esc(txt[0]) + '</b><span>' + esc(txt[1]) + '</span></span>' +
+      (m.lugar ? '<span class="lug">' + m.lugar + 'º<small>DE ' + pu.total + '</small></span>' : '') + '</button>';
   }
 
   var mis = '<div class="rejilla">' +
@@ -2226,6 +2344,8 @@ async function portada(aviso) {
     (s.actas ? '<button class="baldosa' + (s.actas_pendientes ? ' urge' : '') + '" onclick="pantallaActasMias()">Mis actas' +
       badge(s.actas_pendientes, 'p-crit') + '<span class="q">' + (s.actas_pendientes ? 'Pendiente de acuse' : 'Historial') + '</span></button>' : '') +
     '<button class="baldosa" onclick="pantallaMias()">Mi asistencia<span class="q">Últimos 15 días</span></button>' +
+    '<button class="baldosa" onclick="pantallaPuntualidad()">Ranking de puntualidad<span class="q">' +
+      (pu && pu.mio && pu.mio.lugar ? 'Vas en ' + pu.mio.lugar + 'º lugar' : 'Quincena en curso') + '</span></button>' +
     '<button class="baldosa' + (s.docs && s.docs.faltan ? ' urge' : '') + '" onclick="pantallaDocs()">Mis documentos' +
       (s.docs && s.docs.faltan ? badge(s.docs.faltan + ' faltan', 'p-warn') : '') +
       '<span class="q">' + (s.docs ? 'Expediente al ' + s.docs.pct + '%' : 'Tu expediente') + '</span></button>' +
@@ -2251,8 +2371,8 @@ async function portada(aviso) {
         '<span class="q">' + (s.equipo && s.equipo.extras_pendientes ? 'Autorizaciones pendientes' : 'Autorizar fuera de horario') + '</span></button>' +
       (s.equipo && s.equipo.autoriza_salidas ? '<button class="baldosa' + (s.equipo.salidas_por_autorizar ? ' urge' : '') + '" onclick="pantallaSalidasAuto()">Salidas automáticas' +
         badge(s.equipo.salidas_por_autorizar, 'p-warn') + '<span class="q">' + (s.equipo.salidas_por_autorizar ? 'Por autorizar' : 'Quien no checó su salida') + '</span></button>' : '') +
-      (s.equipo && s.equipo.autoriza_salidas ? '<button class="baldosa' + (s.equipo.disciplina_pendientes ? ' urge' : '') + '" onclick="pantallaDisciplina()">Omisiones de checada' +
-        badge(s.equipo.disciplina_pendientes, 'p-crit') + '<span class="q">' + (s.equipo.disciplina_pendientes ? 'Medidas por resolver' : 'Art. 15 del Reglamento') + '</span></button>' : '') +
+      (s.equipo && s.equipo.autoriza_salidas ? '<button class="baldosa' + (s.equipo.disciplina_pendientes ? ' urge' : '') + '" onclick="pantallaDisciplina()">Omisiones y retardos' +
+        badge(s.equipo.disciplina_pendientes, 'p-crit') + '<span class="q">' + (s.equipo.disciplina_pendientes ? 'Medidas por resolver' : 'Arts. 15 y 21 del Reglamento') + '</span></button>' : '') +
       (estado.yo && estado.yo.perfil.rol === 'DIRECTOR' ? '<button class="baldosa" onclick="pantallaBitacora()">Bitácora de autorizaciones<span class="q">Quién autorizó qué y desde dónde</span></button>' : '') +
       '<button class="baldosa" onclick="pantallaKPIsEquipo()">Indicadores (KPI)<span class="q">Cumplimiento por puesto · bonos</span></button>' +
       '<button class="baldosa" onclick="pantallaChecadasDia()">Checadas del día<span class="q">Con foto y ubicación</span></button>' +
@@ -2261,7 +2381,7 @@ async function portada(aviso) {
       '</div>';
   }
 
-  pintar((aviso || '') + push + hoy + manana + equipo + mis + dir +
+  pintar((aviso || '') + push + hoy + manana + semaf + equipo + mis + dir +
     '<p class="mini centro" style="margin-top:26px">' + esc(p.correo) + (p.admin ? ' · ' + (p.rol === 'DIRECTOR' ? 'Dirección' : 'Gerencia') : '') +
     ' · <a href="#" onclick="salir();return false" style="color:var(--ink-3)">Salir</a></p>');
 
@@ -2394,6 +2514,7 @@ function irA(ver) {
   if (ver === 'docs') return pantallaDocs();
   if (ver === 'docs_equipo' && estado.yo && estado.yo.perfil.admin) return pantallaDocsEquipo();
   if (ver === 'checador' && estado.yo) return pantallaChecador();
+  if (ver === 'puntualidad' && estado.yo) return pantallaPuntualidad();
   if (ver === 'equipo' && estado.yo && estado.yo.perfil.admin) return pantallaTablero();
   if (ver === 'extras' && estado.yo && estado.yo.perfil.admin) return pantallaExtras();
   if (ver === 'salidas_auto' && estado.yo && estado.yo.perfil.admin) return pantallaSalidasAuto();
