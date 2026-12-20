@@ -212,6 +212,27 @@ button.fallo{animation:sacude .4s}
   box-shadow:0 6px 20px rgba(0,0,0,.25)}
 #toast.ve{opacity:1;transform:translate(-50%,0)}
 #toast.mal{background:#A33F30}
+/* Tablero de dirección */
+.dash{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;margin-bottom:14px}
+.dcard{background:var(--surface);border:1px solid var(--rule);border-radius:10px;padding:12px 13px;text-align:left;
+  font-family:inherit;color:inherit;width:100%;cursor:pointer;border-left-width:4px}
+.dcard.s-ok{border-left-color:#4FAF6F}.dcard.s-warn{border-left-color:#E0A53A}.dcard.s-crit{border-left-color:#D2503B}
+.dcard .top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.dcard .nm{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dcard .est{font-size:.74rem;color:var(--ink-3);margin:2px 0 9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dcard .lbl{display:flex;justify-content:space-between;font-size:.74rem;color:var(--ink-3);margin-bottom:3px}
+.dcard .lbl b{font-family:'IBM Plex Mono',monospace;font-weight:500;color:var(--ink)}
+.dcard .bar{height:7px;background:var(--surface-2);border-radius:4px;overflow:hidden;position:relative}
+.dcard .bar i{display:block;height:100%;border-radius:4px}
+.b-ok{background:#4FAF6F}.b-warn{background:#E0A53A}.b-crit{background:#D2503B}
+.dcard .kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px}
+.dcard .k{background:var(--surface-2);border-radius:7px;padding:6px 7px}
+.dcard .k span{display:block;font-size:.64rem;letter-spacing:.04em;color:var(--ink-3);text-transform:uppercase}
+.dcard .k b{font-family:'IBM Plex Mono',monospace;font-weight:500;font-size:.95rem}
+.dcard .k.v b{color:#3F6F52}.dcard .k.a b{color:#B5842B}.dcard .k.r b{color:#A33F30}
+.dcard .pend{margin-top:8px;display:flex;flex-wrap:wrap;gap:5px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:0}
+.dot.v{background:#4FAF6F}.dot.a{background:#E0A53A}.dot.r{background:#D2503B}.dot.n{background:#9a9a96}.dot.i{background:#3C5F79}
 button+button{margin-top:9px}
 .b-fila button+button{margin-top:0}
 
@@ -1017,6 +1038,64 @@ async function resolverSalidaAuto(i, autoriza) {
   if (!r.ok) return alertar(r.error, 'a-err');
   await pantallaSalidasAuto();
   alertar(autoriza ? 'Autorizada. Le avisamos a ' + c.nombre.split(' ')[0] + '.' : 'Registrada la hora real. ' + c.nombre.split(' ')[0] + ' recibió el aviso.', 'a-ok');
+}
+
+/* ---------- Tablero de dirección ---------- */
+var EST_HOY = { DENTRO: ['Trabajando', 'v'], COMIENDO: ['Comiendo', 'i'], COMIDA_LARGA: ['Comida larga', 'a'], NO_LLEGA: ['No ha llegado', 'r'],
+  POR_LLEGAR: ['Por llegar', 'n'], SALIO: ['Ya salió', 'n'], DESCANSO: ['Descansa', 'n'] };
+function tarjetaDash(x, i) {
+  var s = x.semana, pct = Math.min(100, Math.round(s.lleva * 100 / s.max));
+  var cs = s.pasa ? 'crit' : (s.quedan <= 240 ? 'warn' : 'ok');
+  var pu = x.punt, cp = { VERDE: 'v', AMARILLO: 'a', ROJO: 'r' }[pu.semaforo] || 'v';
+  var e = EST_HOY[x.hoy.estado] || [x.hoy.estado, 'n'];
+  var peor = (s.pasa || cp === 'r' || x.hoy.estado === 'NO_LLEGA') ? 'crit' : (cs === 'warn' || cp === 'a' || x.hoy.retardo || x.hoy.estado === 'COMIDA_LARGA') ? 'warn' : 'ok';
+  var pend = [];
+  if (x.pend.extras) pend.push(pill([x.pend.extras + ' extra por autorizar', 'p-warn']));
+  if (x.pend.salidas) pend.push(pill([x.pend.salidas + ' salida automática', 'p-warn']));
+  if (x.pend.disciplina) pend.push(pill([x.pend.disciplina + ' medida por resolver', 'p-crit']));
+  if (x.hoy.retardo) pend.push(pill(['Hoy ' + x.hoy.retardo + ' min tarde', 'p-warn']));
+  return '<button class="dcard s-' + peor + '" onclick="detalleDash(' + i + ')">' +
+    '<div class="top"><span class="nm">' + esc(x.corto) + '</span><span style="font-size:.76rem;white-space:nowrap"><i class="dot ' + e[1] + '"></i>' + esc(e[0]) + '</span></div>' +
+    '<div class="est">' + esc(x.hoy.horario ? 'Hoy ' + x.hoy.horario + (x.hoy.detalle ? ' · ' + x.hoy.detalle : '') : (x.hoy.detalle || x.puesto || '')) + '</div>' +
+    '<div class="lbl"><span>Semana · ' + s.dias + (s.dias === 1 ? ' día' : ' días') + '</span><b>' + hm(s.lleva) + ' / ' + hm(s.max) + '</b></div>' +
+    '<div class="bar"><i class="b-' + cs + '" style="width:' + pct + '%"></i></div>' +
+    '<div class="lbl" style="margin-top:3px"><span></span><span>' + (s.pasa ? '<b style="color:#A33F30">+' + hm(s.pasa) + ' extra</b>' : 'quedan <b>' + hm(s.quedan) + '</b>') + '</span></div>' +
+    '<div class="kpis">' +
+      '<div class="k"><span>Quincena</span><b>' + hm(x.quincena.min) + '</b></div>' +
+      '<div class="k ' + (x.quincena.extra ? 'a' : '') + '"><span>Extra qna</span><b>' + hm(x.quincena.extra) + '</b></div>' +
+      '<div class="k ' + cp + '"><span>Puntual</span><b>' + (pu.lugar ? pu.lugar + 'º' : '–') + (pu.retardos ? ' · ' + pu.min + '′' : '') + '</b></div>' +
+    '</div>' + (pend.length ? '<div class="pend">' + pend.join('') + '</div>' : '') + '</button>';
+}
+async function cargarDash() {
+  if (!$('dash')) return;
+  var r; try { r = await enviarCrudo({ accion: 'dashboard' }); } catch (e) { return; }
+  var el = $('dash'); if (!el || !r || !r.ok) { if (el) el.innerHTML = '<p class="mini">No se pudieron cargar los indicadores.</p>'; return; }
+  estado.dash = r;
+  el.innerHTML = '<div class="dash">' + r.personas.map(tarjetaDash).join('') + '</div>' +
+    '<p class="mini" style="margin:-6px 0 14px">Semana ' + esc(fechaCorta(r.lunes)) + ' – ' + esc(fechaCorta(r.domingo)) + ' · Quincena ' + esc(fechaCorta(r.quincena.desde)) + ' – ' + esc(fechaCorta(r.quincena.hasta)) +
+    ' · Actualizado ' + esc(r.hora) + '. <i class="dot v"></i>bien <i class="dot a"></i>atención <i class="dot r"></i>actuar. Toque una tarjeta para el detalle.</p>';
+}
+function detalleDash(i) {
+  var x = estado.dash && estado.dash.personas[i]; if (!x) return;
+  var s = x.semana, pu = x.punt;
+  var sem = { VERDE: 'Verde · sin retardos', AMARILLO: 'Amarillo', ROJO: 'Rojo · revisión formal' }[pu.semaforo];
+  var acc = [];
+  if (x.pend.extras || x.pend.salidas) acc.push('<button class="b-ghost" onclick="pantallaTablero()">Autorizar extra o salidas</button>');
+  if (x.pend.disciplina || pu.semaforo === 'ROJO') acc.push('<button class="b-ghost" onclick="pantallaDisciplina()">Omisiones y retardos</button>');
+  acc.push('<button class="b-ghost" onclick="pantallaHorasSemana()">Horas que quedan</button>');
+  acc.push('<button class="b-ghost" onclick="pantallaPuntualidad()">Ranking de puntualidad</button>');
+  pintar('<div class="card"><h3 style="margin:0 0 4px">' + esc(x.nombre) + '</h3><p class="mini" style="margin:0 0 10px">' + esc(x.puesto || '') + '</p>' +
+    '<div class="r"><span>Hoy</span><span>' + esc((EST_HOY[x.hoy.estado] || [x.hoy.estado])[0]) + (x.hoy.horario ? ' · ' + esc(x.hoy.horario) : '') + '</span></div>' +
+    (x.hoy.detalle ? '<div class="r"><span></span><span class="mini">' + esc(x.hoy.detalle) + '</span></div>' : '') +
+    '<div class="r"><span>Semana</span><span>' + hm(s.lleva) + ' de ' + hm(s.max) + ' h · ' + s.dias + ' días</span></div>' +
+    '<div class="r"><span>' + (s.pasa ? 'Pasó del máximo' : 'Le quedan') + '</span><span><b>' + hm(s.pasa || s.quedan) + ' h</b></span></div>' +
+    '<div class="r"><span>Quincena</span><span>' + hm(x.quincena.min) + ' h en ' + x.quincena.dias + ' días</span></div>' +
+    '<div class="r"><span>Tiempo extra quincena</span><span>' + hm(x.quincena.extra) + ' h</span></div>' +
+    (x.quincena.faltas ? '<div class="r"><span>Faltas</span><span>' + x.quincena.faltas + '</span></div>' : '') +
+    '<div class="r"><span>Puntualidad</span><span>' + esc(sem) + (pu.lugar ? ' · ' + pu.lugar + 'º de ' + pu.de : '') + '</span></div>' +
+    (pu.retardos ? '<div class="r"><span>Retardos quincena</span><span>' + pu.retardos + ' · ' + pu.min + ' min</span></div>' : '') +
+    '</div>' + acc.join('') + volver());
+  encabezado(x.corto, 'Tablero de dirección');
 }
 
 /* ---------- Horas que le quedan a cada quien en la semana ---------- */
@@ -2525,8 +2604,8 @@ async function portada(aviso) {
   }
 
   var dl = new Date(), dsem = dl.getDay();
-  var finde = p.admin && ((dsem === 5 && dl.getHours() >= 12) || dsem === 6 || dsem === 0) ? '<div id="finde"></div>' : '';
-  if (finde) setTimeout(cargarFinde, 0);
+  var finde = p.admin ? '<div class="sub-t">Tablero de dirección</div><div id="dash"><p class="mini">Cargando indicadores…</p></div>' : '';
+  if (finde) setTimeout(cargarDash, 0);
   pintar((aviso || '') + push + hoy + manana + semaf + finde + equipo + mis + dir +
     '<p class="mini centro" style="margin-top:26px">' + esc(p.correo) + (p.admin ? ' · ' + (p.rol === 'DIRECTOR' ? 'Dirección' : 'Gerencia') : '') +
     ' · <a href="#" onclick="salir();return false" style="color:var(--ink-3)">Salir</a></p>');
