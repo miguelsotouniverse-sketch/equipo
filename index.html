@@ -921,8 +921,10 @@ function tarjetaQuedarme(r, toca) {
     ' Si vas a necesitar quedarte, pídelo <b>antes de las ' + esc(x.hasta) + '</b>. Sin autorización, el tiempo después de tu hora no cuenta.' +
     '<button class="b-ghost" style="margin-top:8px" onclick="pantallaPedirMas()">Pedir quedarme más tiempo</button></div>';
 }
-function chipsMin(id, sel) {
-  return '<div class="chips" id="' + id + '">' + [30, 60, 90, 120, 180].map(function (m) {
+function chipsMin(id, sel, sel2) {
+  var opciones = Array.isArray(sel) ? sel : [30, 60, 90, 120, 180];
+  if (Array.isArray(sel)) sel = sel2;
+  return '<div class="chips" id="' + id + '">' + opciones.map(function (m) {
     return '<button class="chip' + (m === sel ? ' on' : '') + '" data-m="' + m + '" onclick="[].forEach.call(this.parentNode.children,function(b){b.classList.remove(\'on\')});this.classList.add(\'on\')">' + hm(m) + ' h</button>';
   }).join('') + '</div>';
 }
@@ -1069,12 +1071,47 @@ function tarjetaDash(x, i) {
 }
 async function cargarDash() {
   if (!$('dash')) return;
-  var r; try { r = await enviarCrudo({ accion: 'dashboard' }); } catch (e) { return; }
+  var r, ex;
+  try { var dos = await Promise.all([enviarCrudo({ accion: 'dashboard' }), enviarCrudo({ accion: 'extras_equipo' }).catch(function () { return null; })]); r = dos[0]; ex = dos[1]; }
+  catch (e) { return; }
   var el = $('dash'); if (!el || !r || !r.ok) { if (el) el.innerHTML = '<p class="mini">No se pudieron cargar los indicadores.</p>'; return; }
   estado.dash = r;
-  el.innerHTML = '<div class="dash">' + r.personas.map(tarjetaDash).join('') + '</div>' +
+  if (ex && ex.ok) estado.extras = ex;
+  el.innerHTML = bloqueExtrasDash(ex) + '<div class="dash">' + r.personas.map(tarjetaDash).join('') + '</div>' +
     '<p class="mini" style="margin:-6px 0 14px">Semana ' + esc(fechaCorta(r.lunes)) + ' – ' + esc(fechaCorta(r.domingo)) + ' · Quincena ' + esc(fechaCorta(r.quincena.desde)) + ' – ' + esc(fechaCorta(r.quincena.hasta)) +
     ' · Actualizado ' + esc(r.hora) + '. <i class="dot v"></i>bien <i class="dot a"></i>atención <i class="dot r"></i>actuar. Toque una tarjeta para el detalle.</p>';
+}
+/* Horas extra pedidas que esperan respuesta: arriba del tablero, con lo que
+   de verdad pasó (a qué hora salió) para decidir con el dato. */
+function bloqueExtrasDash(ex) {
+  if (!ex || !ex.ok || !ex.pendientes.length) return '';
+  var filas = ex.pendientes.map(function (e, i) {
+    var real = e.salida ? 'Salió a las <b>' + esc(e.salida) + '</b>' + (e.salida_auto ? ' (salida automática, no checó)' : '') +
+      (e.min_despues != null ? ' · ' + (e.min_despues ? '<b>' + hm(e.min_despues) + ' h</b> después de su horario' : 'a su hora') : '') :
+      (e.dentro ? 'Sigue dentro' : 'Sin salida registrada');
+    var sug = e.min_despues != null ? Math.min(e.pedidos || 240, e.min_despues) : (e.pedidos || 60);
+    var opc = [30, 60, 90, 120, 180, 240].filter(function (m) { return m <= Math.max(sug, 30) + 1; });
+    var def = opc.filter(function (m) { return m <= sug; }).pop() || 30;
+    return '<div class="card" style="border-left:4px solid #E0A53A">' +
+      '<div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><h3 style="margin:0">' + esc(nombreCorto(e.nombre)) + ' · ' + esc(fechaCorta(e.jornada)) + '</h3>' +
+      '<span style="font-family:\'IBM Plex Mono\',monospace">pidió ' + hm(e.pedidos) + '</span></div>' +
+      '<p class="mini" style="margin:6px 0">' + (e.hora_fin ? 'Horario hasta las ' + esc(e.hora_fin) + '. ' : '') + real + '.' +
+      (e.motivo ? '<br>Motivo: ' + esc(e.motivo) : '') + '</p>' +
+      (e.min_despues === 0 ? '' : '<label class="mini">Autorizar</label>' + chipsMin('dxM' + i, opc.length ? opc : [30], def)) +
+      '<div class="dos" style="margin-top:8px">' +
+        (e.min_despues === 0 ? '' : '<button class="b-dark" style="margin:0" onclick="responderExtraDash(' + i + ',true)">Autorizar</button>') +
+        '<button class="b-ghost" style="margin:0" onclick="responderExtraDash(' + i + ',false)">No autorizar</button></div></div>';
+  }).join('');
+  return '<div class="sub-t" style="color:#B5842B">Horas extra por autorizar · ' + ex.pendientes.length + '</div>' + filas +
+    '<p class="mini" style="margin:-4px 0 14px">Sólo cuenta el tiempo que usted autorice. Lo que autorice se suma a sus horas y, si pasa de 48 a la semana, se paga como extra.</p>';
+}
+async function responderExtraDash(i, si) {
+  var e = estado.extras.pendientes[i], nota = '';
+  if (!si) { nota = prompt('¿Algo que decirle a ' + nombreCorto(e.nombre) + '? (opcional)'); if (nota === null) return; }
+  var r = await enviar({ accion: 'extra_responder', id: e.id, autoriza: si, minutos: si ? minElegidos('dxM' + i) : 0, nota: nota });
+  if (!r.ok) return alertar(r.error, 'a-err');
+  toast(si ? '✓ Autorizado. Ya le avisamos.' : '✓ Respondido. Ya le avisamos.');
+  setTimeout(cargarDash, 900);
 }
 function detalleDash(i) {
   var x = estado.dash && estado.dash.personas[i]; if (!x) return;
