@@ -1021,7 +1021,7 @@ async function resolverSalidaAuto(i, autoriza) {
 
 /* ---------- Horas que le quedan a cada quien en la semana ---------- */
 function hm(m) { m = Math.round(m || 0); return Math.floor(m / 60) + ':' + ('0' + (m % 60)).slice(-2); }
-function nombreCorto(n) { return String(n).replace(/^(Dra?\.|LE|Lic\.)\s+/, '').split(' ')[0]; }
+function nombreCorto(n) { return String(n).replace(/^(Dra?\.|LE|Lic\.)\s+/, '').split(' ').slice(0, 2).join(' '); }
 async function cargarFinde() {
   var el = $('finde'); if (!el) return;
   var r; try { r = await enviarCrudo({ accion: 'horas_semana' }); } catch (e) { return; }
@@ -1044,7 +1044,8 @@ async function pantallaHorasSemana(fecha) {
         (d.asignado ? (d.horario ? pill([d.horario + ' · ' + hm(d.min) + ' h', 'p-info']) : pill(['Descansa', 'p-neutral'])) : pill(['Sin asignar', 'p-warn'])) + '</div>';
     }).join('');
     var nota = x.pasa ? '<span style="color:var(--crit)">Ya pasó ' + hm(x.pasa) + ' h del máximo: todo lo que trabaje es tiempo extra.</span>' :
-      (x.dias >= 6 ? 'Ya trabajó 6 días: el que sigue le toca descanso.' :
+      (!x.proximos.length ? 'Así cierra la semana: le quedan ' + hm(x.quedan) + ' h sin usar.' :
+       x.dias >= 6 ? 'Ya trabajó 6 días: el que sigue le toca descanso.' :
        (x.ya_asignado ? 'Con lo ya asignado ' + (x.pasa_tras_asignar ? 'se pasa ' + hm(x.pasa_tras_asignar) + ' h (tiempo extra).' : 'le quedan ' + hm(x.quedan_tras_asignar) + ' h.') :
         'Puede repartir ' + hm(x.quedan) + ' h en los días que faltan.'));
     return '<div class="card"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px">' +
