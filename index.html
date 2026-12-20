@@ -214,6 +214,7 @@ button.fallo{animation:sacude .4s}
 #toast.mal{background:#A33F30}
 /* Tablero de dirección */
 .dash{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;margin-bottom:14px}
+.dash button+button{margin-top:0}
 .dcard{background:var(--surface);border:1px solid var(--rule);border-radius:10px;padding:12px 13px;text-align:left;
   font-family:inherit;color:inherit;width:100%;cursor:pointer;border-left-width:4px}
 .dcard.s-ok{border-left-color:#4FAF6F}.dcard.s-warn{border-left-color:#E0A53A}.dcard.s-crit{border-left-color:#D2503B}
@@ -1050,9 +1051,9 @@ function tarjetaDash(x, i) {
   var e = EST_HOY[x.hoy.estado] || [x.hoy.estado, 'n'];
   var peor = (s.pasa || cp === 'r' || x.hoy.estado === 'NO_LLEGA') ? 'crit' : (cs === 'warn' || cp === 'a' || x.hoy.retardo || x.hoy.estado === 'COMIDA_LARGA') ? 'warn' : 'ok';
   var pend = [];
-  if (x.pend.extras) pend.push(pill([x.pend.extras + ' extra por autorizar', 'p-warn']));
-  if (x.pend.salidas) pend.push(pill([x.pend.salidas + ' salida automática', 'p-warn']));
-  if (x.pend.disciplina) pend.push(pill([x.pend.disciplina + ' medida por resolver', 'p-crit']));
+  if (x.pend.extras) pend.push(pill([x.pend.extras + (x.pend.extras === 1 ? ' extra' : ' extras') + ' por autorizar', 'p-warn']));
+  if (x.pend.salidas) pend.push(pill([x.pend.salidas + (x.pend.salidas === 1 ? ' salida automática' : ' salidas automáticas'), 'p-warn']));
+  if (x.pend.disciplina) pend.push(pill([x.pend.disciplina + (x.pend.disciplina === 1 ? ' medida' : ' medidas') + ' por resolver', 'p-crit']));
   if (x.hoy.retardo) pend.push(pill(['Hoy ' + x.hoy.retardo + ' min tarde', 'p-warn']));
   return '<button class="dcard s-' + peor + '" onclick="detalleDash(' + i + ')">' +
     '<div class="top"><span class="nm">' + esc(x.corto) + '</span><span style="font-size:.76rem;white-space:nowrap"><i class="dot ' + e[1] + '"></i>' + esc(e[0]) + '</span></div>' +
