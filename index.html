@@ -191,6 +191,27 @@ button{font-family:inherit;font-size:1rem;font-weight:500;border:0;border-radius
 .b-ghost{background:transparent;border:1px solid var(--rule);color:var(--ink-2)}
 .b-fila{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 button:disabled{opacity:.5}
+/* Respuesta inmediata al tocar: se hunde, gira mientras trabaja y confirma al terminar */
+button{transition:transform .09s ease,background-color .2s,color .2s,box-shadow .2s;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+button:active{transform:scale(.96)}
+button.trabajando{pointer-events:none;opacity:.85}
+button.trabajando:disabled{opacity:.85}
+.spin{display:inline-block;width:15px;height:15px;border:2px solid currentColor;border-right-color:transparent;
+  border-radius:50%;vertical-align:-2px;margin-right:8px;animation:gira .7s linear infinite}
+@keyframes gira{to{transform:rotate(360deg)}}
+button.hecho{background:#3F6F52!important;color:#fff!important;border-color:#3F6F52!important}
+button.fallo{animation:sacude .4s}
+@keyframes sacude{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
+#barraRed{position:fixed;top:0;left:0;height:3px;width:0;background:var(--accent);z-index:9999;
+  transition:width .4s ease,opacity .3s;opacity:0;pointer-events:none}
+#barraRed.va{opacity:1;width:75%;transition:width 6s cubic-bezier(.1,.6,.2,1),opacity .2s}
+#barraRed.fin{opacity:0;width:100%;transition:width .2s,opacity .4s .2s}
+#toast{position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom));transform:translate(-50%,30px);
+  background:var(--ink);color:#F4F2F1;padding:11px 18px;border-radius:22px;font-size:.92rem;z-index:9999;
+  opacity:0;transition:transform .25s,opacity .25s;pointer-events:none;max-width:88vw;text-align:center;
+  box-shadow:0 6px 20px rgba(0,0,0,.25)}
+#toast.ve{opacity:1;transform:translate(-50%,0)}
+#toast.mal{background:#A33F30}
 button+button{margin-top:9px}
 .b-fila button+button{margin-top:0}
 
@@ -652,7 +673,85 @@ function pintarEstado() {
 }
 
 /* ---------- transporte ---------- */
+/* ---------- Respuesta visible de los botones ----------
+   El último botón tocado se "adueña" de la siguiente petición: gira mientras
+   trabaja, no acepta más toques, y al terminar se pone verde con ✓ (o tiembla
+   si falló). Si la pantalla ya cambió, sale un aviso abajo. Las consultas
+   automáticas (portada, chat) no tocan ningún botón. */
+var SILENCIOSAS = { horas_semana_portada: 1, resumen: 1, chat_leer: 1, ping: 1, config_publica: 1, yo: 1, push_clave: 1 };
+var ESCRITURA = /aceptar|acuse|cerrar|crear|descargo|firmada|notificar|guardar|enterado|enviar|checar|responder|resolver|revisar|subir|quitar|sincronizar|liberar|justificar|autorizar|solicitar|baja|suscribir|prueba|comentar|tarea_estado|salir/;
+var toque = { btn: null, t: 0 }, enVuelo = 0;
+document.addEventListener('pointerdown', function (e) {
+  var b = e.target.closest && e.target.closest('button');
+  if (!b || b.disabled) return;
+  try { if (navigator.vibrate) navigator.vibrate(8); } catch (x) {}
+}, true);
+document.addEventListener('click', function (e) {
+  var b = e.target.closest && e.target.closest('button');
+  if (!b) return;
+  if (b.classList.contains('trabajando')) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+  toque = { btn: b, t: Date.now() };
+}, true);
+function barraRed(on) {
+  var b = $('barraRed');
+  if (!b) { b = document.createElement('div'); b.id = 'barraRed'; document.body.appendChild(b); }
+  if (on) { b.className = ''; void b.offsetWidth; b.className = 'va'; }
+  else { b.className = 'fin'; }
+}
+function toast(msg, mal) {
+  var t = $('toast');
+  if (!t) { t = document.createElement('div'); t.id = 'toast'; document.body.appendChild(t); }
+  t.textContent = msg; t.className = mal ? 'mal' : ''; void t.offsetWidth; t.className = 've' + (mal ? ' mal' : '');
+  clearTimeout(toast._t); toast._t = setTimeout(function () { t.className = mal ? 'mal' : ''; }, 2200);
+}
+function tomarBoton(accion) {
+  if (SILENCIOSAS[accion]) return null;
+  var b = toque.btn;
+  if (!b || !b.isConnected || Date.now() - toque.t > 60000 || b.classList.contains('trabajando')) return null;
+  toque = { btn: null, t: 0 };
+  var esc = ESCRITURA.test(accion);
+  var w = b.offsetWidth;
+  b._antes = { html: b.innerHTML, dis: b.disabled, minw: b.style.minWidth };
+  b.style.minWidth = w + 'px';
+  b.classList.add('trabajando'); b.disabled = true; b.setAttribute('aria-busy', 'true');
+  b.innerHTML = '<span class="spin"></span>' + (w > 110 ? (esc ? 'Guardando…' : 'Cargando…') : '');
+  return { b: b, esc: esc };
+}
+function soltarBoton(x, ok, accion) {
+  if (!x) return;
+  var b = x.b;
+  if (!b.isConnected) {          // la pantalla ya cambió: el aviso va abajo
+    if (x.esc && accion !== 'chat_enviar') toast(ok ? '✓ Listo' : 'No se pudo. Revise el mensaje.', !ok);
+    return;
+  }
+  b.classList.remove('trabajando'); b.removeAttribute('aria-busy');
+  if (ok && x.esc) {
+    b.innerHTML = '✓ Listo'; b.classList.add('hecho');
+    setTimeout(function () {
+      if (!b.isConnected) return;
+      b.classList.remove('hecho'); b.innerHTML = b._antes.html; b.disabled = b._antes.dis; b.style.minWidth = b._antes.minw;
+    }, 1300);
+  } else {
+    b.innerHTML = b._antes.html; b.disabled = b._antes.dis; b.style.minWidth = b._antes.minw;
+    if (!ok) { b.classList.add('fallo'); setTimeout(function () { b.classList.remove('fallo'); }, 450); }
+  }
+  if (!ok) toast('No se pudo. Revise el mensaje.', true);
+}
 async function enviar(payload) {
+  var duenio = tomarBoton(payload.accion), silenciosa = !!SILENCIOSAS[payload.accion];
+  if (!silenciosa && enVuelo++ === 0) barraRed(true);
+  try {
+    var datos = await enviarCrudo(payload);
+    soltarBoton(duenio, !(datos && datos.ok === false), payload.accion);
+    return datos;
+  } catch (e) {
+    soltarBoton(duenio, false, payload.accion);
+    throw e;
+  } finally {
+    if (!silenciosa && --enVuelo === 0) barraRed(false);
+  }
+}
+async function enviarCrudo(payload) {
   if (estado.sesion && estado.sesion.sesion) payload.sesion = estado.sesion.sesion;
   var res = await fetch(GATEWAY, {
     method: 'POST',
@@ -918,6 +1017,48 @@ async function resolverSalidaAuto(i, autoriza) {
   if (!r.ok) return alertar(r.error, 'a-err');
   await pantallaSalidasAuto();
   alertar(autoriza ? 'Autorizada. Le avisamos a ' + c.nombre.split(' ')[0] + '.' : 'Registrada la hora real. ' + c.nombre.split(' ')[0] + ' recibió el aviso.', 'a-ok');
+}
+
+/* ---------- Horas que le quedan a cada quien en la semana ---------- */
+function hm(m) { m = Math.round(m || 0); return Math.floor(m / 60) + ':' + ('0' + (m % 60)).slice(-2); }
+function nombreCorto(n) { return String(n).replace(/^(Dra?\.|LE|Lic\.)\s+/, '').split(' ')[0]; }
+async function cargarFinde() {
+  var el = $('finde'); if (!el) return;
+  var r; try { r = await enviarCrudo({ accion: 'horas_semana' }); } catch (e) { return; }
+  el = $('finde'); if (!el || !r || !r.ok) return;
+  el.innerHTML = '<button class="semaf sv" onclick="pantallaHorasSemana()" style="display:block">' +
+    '<span class="t"><b>⏱ Horas que quedan para el fin de semana</b>' +
+    '<span>' + r.personas.map(function (x) {
+      return esc(nombreCorto(x.nombre)) + ' <b style="display:inline">' + (x.pasa ? '+' + hm(x.pasa) + ' extra' : hm(x.quedan)) + '</b>';
+    }).join(' · ') + '</span></span></button>';
+}
+async function pantallaHorasSemana(fecha) {
+  encabezado('Horas que quedan', 'Semana de lunes a domingo'); cargando();
+  var r = await enviar({ accion: 'horas_semana', fecha: fecha || '' });
+  if (!r.ok) return pintar('<div class="aviso a-err">' + esc(r.error || 'No se pudo calcular.') + '</div>' + volver());
+  var sem = hm(r.semana_min);
+  var filas = r.personas.map(function (x) {
+    var pct = Math.min(100, Math.round(x.lleva * 100 / r.semana_min));
+    var prox = x.proximos.map(function (d) {
+      return '<div class="r"><span>' + esc(fechaCorta(d.fecha)) + '</span>' +
+        (d.asignado ? (d.horario ? pill([d.horario + ' · ' + hm(d.min) + ' h', 'p-info']) : pill(['Descansa', 'p-neutral'])) : pill(['Sin asignar', 'p-warn'])) + '</div>';
+    }).join('');
+    var nota = x.pasa ? '<span style="color:var(--crit)">Ya pasó ' + hm(x.pasa) + ' h del máximo: todo lo que trabaje es tiempo extra.</span>' :
+      (x.dias >= 6 ? 'Ya trabajó 6 días: el que sigue le toca descanso.' :
+       (x.ya_asignado ? 'Con lo ya asignado ' + (x.pasa_tras_asignar ? 'se pasa ' + hm(x.pasa_tras_asignar) + ' h (tiempo extra).' : 'le quedan ' + hm(x.quedan_tras_asignar) + ' h.') :
+        'Puede repartir ' + hm(x.quedan) + ' h en los días que faltan.'));
+    return '<div class="card"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px">' +
+      '<h3 style="margin:0">' + esc(x.nombre) + '</h3>' +
+      '<span style="font-family:\'IBM Plex Mono\',monospace;font-size:1.45rem">' + (x.pasa ? '+' + hm(x.pasa) : hm(x.quedan)) + '</span></div>' +
+      '<p class="mini" style="margin:4px 0 6px">Lleva ' + hm(x.lleva) + ' de ' + sem + ' h · ' + x.dias + (x.dias === 1 ? ' día' : ' días') + ' trabajados</p>' +
+      '<div class="rank"><div class="barra"><i style="width:' + pct + '%;' + (x.pasa ? 'background:var(--crit)' : '') + '"></i></div></div>' +
+      (prox ? '<div style="margin-top:8px">' + prox + '</div>' : '') +
+      '<p class="mini" style="margin:8px 0 0">' + nota + '</p></div>';
+  }).join('');
+  pintar('<p class="mini" style="margin:0 0 12px">Semana del ' + esc(fechaCorta(r.lunes)) + ' al ' + esc(fechaCorta(r.domingo)) +
+    '. Cuenta lo que ya trabajaron dentro de su horario (con la comida descontada) y, si hoy no han salido, lo que se les asignó hoy. ' +
+    'Turnos de 6 h o menos van sin comida; si la checan, se descuenta la hora completa.</p>' + filas +
+    '<button class="b-primary" onclick="pantallaAjustes()">Asignar horarios</button>' + volver());
 }
 
 /* ---------- Puntualidad: semáforo y ranking de la quincena ---------- */
@@ -2361,6 +2502,7 @@ async function portada(aviso) {
         '<span class="q">Asignar y dar seguimiento</span></button>' +
       '<button class="baldosa' + (s.equipo && !s.equipo.manana_publicado ? ' urge' : '') + '" onclick="pantallaAjustes()">Horarios de mañana' +
         (s.equipo && !s.equipo.manana_publicado ? badge('Sin publicar', 'p-warn') : '') + '<span class="q">Hora y sede de llegada</span></button>' +
+      '<button class="baldosa" onclick="pantallaHorasSemana()">Horas que quedan<span class="q">Para llegar a 48 h esta semana</span></button>' +
       '<button class="baldosa" onclick="pantallaAvisosAdmin()">Publicar aviso<span class="q">Con acuse de lectura</span></button>' +
       '<button class="baldosa" onclick="pantallaActasAdmin()">Actas administrativas' + badge(s.equipo && s.equipo.actas_abiertas, 'p-warn') +
         '<span class="q">Registro y seguimiento</span></button>' +
@@ -2381,7 +2523,10 @@ async function portada(aviso) {
       '</div>';
   }
 
-  pintar((aviso || '') + push + hoy + manana + semaf + equipo + mis + dir +
+  var dl = new Date(), dsem = dl.getDay();
+  var finde = p.admin && ((dsem === 5 && dl.getHours() >= 12) || dsem === 6 || dsem === 0) ? '<div id="finde"></div>' : '';
+  if (finde) setTimeout(cargarFinde, 0);
+  pintar((aviso || '') + push + hoy + manana + semaf + finde + equipo + mis + dir +
     '<p class="mini centro" style="margin-top:26px">' + esc(p.correo) + (p.admin ? ' · ' + (p.rol === 'DIRECTOR' ? 'Dirección' : 'Gerencia') : '') +
     ' · <a href="#" onclick="salir();return false" style="color:var(--ink-3)">Salir</a></p>');
 
@@ -2515,6 +2660,7 @@ function irA(ver) {
   if (ver === 'docs_equipo' && estado.yo && estado.yo.perfil.admin) return pantallaDocsEquipo();
   if (ver === 'checador' && estado.yo) return pantallaChecador();
   if (ver === 'puntualidad' && estado.yo) return pantallaPuntualidad();
+  if (ver === 'horas_semana' && estado.yo && estado.yo.perfil.admin) return pantallaHorasSemana();
   if (ver === 'equipo' && estado.yo && estado.yo.perfil.admin) return pantallaTablero();
   if (ver === 'extras' && estado.yo && estado.yo.perfil.admin) return pantallaExtras();
   if (ver === 'salidas_auto' && estado.yo && estado.yo.perfil.admin) return pantallaSalidasAuto();
