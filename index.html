@@ -2524,8 +2524,25 @@ function chequeaSiHoy() {
 
 async function portada(aviso) {
   var r = estado.yo, s;
-  try { s = await enviar({ accion: 'resumen' }); } catch (e) { s = { ok: false }; }
-  if (!s || !s.ok) s = { tareas: 0, tareas_vencidas: 0, avisos_sin_leer: 0, mensajes_sin_leer: 0, actas_pendientes: 0, actas: 0 };
+  /* El resumen puede tardar (dirección: todo el equipo). La portada no lo
+     espera más de 3.5 s: se pinta con el último resumen conocido y se vuelve
+     a pintar en cuanto llega el nuevo. Así nunca se queda en "Cargando…". */
+  var pide = enviar({ accion: 'resumen' }).catch(function () { return { ok: false }; });
+  s = await Promise.race([pide, new Promise(function (ok) { setTimeout(function () { ok(null); }, 3500); })]);
+  if (s === null) {
+    var previo = estado.resumen || leer('msu-eq-resumen-' + (estado.sesion && estado.sesion.usuario));
+    pide.then(function (n) {
+      if (!n || !n.ok) return;
+      try { escribir('msu-eq-resumen-' + (estado.sesion && estado.sesion.usuario), n); } catch (e) {}
+      if ($('esPortada') || $('app').innerText.indexOf('Cargando') >= 0) { estado.resumen = n; portadaDe(aviso, n); }
+    });
+    s = previo || { ok: false };
+  } else if (s.ok) { try { escribir('msu-eq-resumen-' + (estado.sesion && estado.sesion.usuario), s); } catch (e) {} }
+  return portadaDe(aviso, s);
+}
+async function portadaDe(aviso, s) {
+  var r = estado.yo;
+  if (!s || !s.ok) s = s && s.equipo ? s : { tareas: 0, tareas_vencidas: 0, avisos_sin_leer: 0, mensajes_sin_leer: 0, actas_pendientes: 0, actas: 0 };
   estado.resumen = s;
   var p = r.perfil;
   encabezado('Equipo', p.nombre);
@@ -2645,7 +2662,7 @@ async function portada(aviso) {
   var dl = new Date(), dsem = dl.getDay();
   var finde = p.admin ? '<div class="sub-t">Tablero de dirección</div><div id="dash"><p class="mini">Cargando indicadores…</p></div>' : '';
   if (finde) setTimeout(cargarDash, 0);
-  pintar((aviso || '') + push + hoy + manana + semaf + finde + equipo + mis + dir +
+  pintar('<i id="esPortada" hidden></i>' + (aviso || '') + push + hoy + manana + semaf + finde + equipo + mis + dir +
     '<p class="mini centro" style="margin-top:26px">' + esc(p.correo) + (p.admin ? ' · ' + (p.rol === 'DIRECTOR' ? 'Dirección' : 'Gerencia') : '') +
     ' · <a href="#" onclick="salir();return false" style="color:var(--ink-3)">Salir</a></p>');
 
