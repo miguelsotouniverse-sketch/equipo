@@ -841,10 +841,17 @@ function pantallaLogin(msg) {
     '<p class="sub">Entra con la cuenta de Google que tengas dada de alta en el equipo. ' +
     'Cada checada queda firmada con ese correo.</p>' +
     '<div id="gBtn" class="g-caja"></div>' +
-    '<div id="gMsg" class="mini centro"></div></div>');
+    '<div id="gMsg" class="mini centro"></div></div>' +
+    (msg ? '<button class="b-ghost" onclick="otraCuenta()">Entrar con otra cuenta de Google</button>' : ''));
   prepararBotonGoogle();
 }
 
+/* Si entró con una cuenta que no está dada de alta, el botón de Google a veces
+   no se vuelve a dibujar: esto olvida la cuenta elegida y recarga limpio. */
+function otraCuenta() {
+  try { google.accounts.id.disableAutoSelect(); } catch (e) {}
+  location.replace(location.pathname + '?n=' + Date.now());
+}
 async function prepararBotonGoogle() {
   var msg = $('gMsg');
   try {
