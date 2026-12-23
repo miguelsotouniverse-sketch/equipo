@@ -977,7 +977,8 @@ async function pantallaExtras() {
   pintar((pend ? '<div class="sub-t">Esperando tu respuesta</div>' + pend : '<div class="aviso a-ok">No hay solicitudes pendientes.</div>') +
     '<div class="sub-t">Autorizar por adelantado</div><div class="card">' +
     '<div class="campo"><label>Persona</label><select id="exP">' + r.gente.map(function (g) { return '<option value="' + esc(g.correo) + '">' + esc(g.nombre) + '</option>'; }).join('') + '</select></div>' +
-    '<div class="campo"><label>Día</label><input type="date" id="exF" value="' + r.hoy + '" min="' + r.hoy + '"></div>' +
+    '<div class="campo"><label>Día</label><input type="date" id="exF" value="' + r.hoy + '" min="' + sumarDiasJS(r.hoy, -31) + '"></div>' +
+    '<p class="mini" style="margin:-6px 0 10px">También puede elegir un día pasado (hasta 31 días) para reconocer el tiempo que la persona sí se quedó; nunca cuenta más de lo que marca su checada de salida.</p>' +
     '<div class="campo"><label>Cuánto tiempo más</label>' + chipsMin('exMA', 60) + '</div>' +
     '<div class="campo"><label>Motivo (opcional)</label><input id="exMot" placeholder="Ej. cirugía larga"></div>' +
     '<button class="b-dark" onclick="autorizarAdelantado()">Autorizar</button></div>' +
