@@ -1144,6 +1144,17 @@ function detalleDash(i) {
   encabezado(x.corto, 'Tablero de dirección');
 }
 
+/* ---------- Resumen semanal del checador (el mismo que llega por correo el domingo) ---------- */
+async function pantallaResumenSemanal(lunes) {
+  encabezado('Resumen semanal', 'Día por día, para revisar el lunes'); cargando();
+  var r = await enviar({ accion: 'resumen_semanal', lunes: lunes || '' });
+  if (!r.ok) return pintar('<div class="aviso a-err">' + esc(r.error || 'No se pudo armar el resumen.') + '</div>' + volver());
+  var ant = sumarDiasJS(r.lunes, -7), sig = sumarDiasJS(r.lunes, 7), hoy = ahoraLocal().slice(0, 10);
+  pintar('<div class="dos" style="margin-bottom:12px"><button class="b-ghost" style="margin:0" onclick="pantallaResumenSemanal(\'' + ant + '\')">‹ Semana anterior</button>' +
+    (sig <= hoy ? '<button class="b-ghost" style="margin:0" onclick="pantallaResumenSemanal(\'' + sig + '\')">Siguiente ›</button>' : '<span></span>') + '</div>' +
+    '<div class="card" style="overflow-x:auto">' + r.html + '</div>' + volver());
+}
+
 /* ---------- Horas que le quedan a cada quien en la semana ---------- */
 function hm(m) { m = Math.round(m || 0); return Math.floor(m / 60) + ':' + ('0' + (m % 60)).slice(-2); }
 function nombreCorto(n) { return String(n).replace(/^(Dra?\.|LE|Lic\.)\s+/, '').split(' ').slice(0, 2).join(' '); }
@@ -2646,6 +2657,7 @@ async function portadaDe(aviso, s) {
       '<button class="baldosa' + (s.equipo && !s.equipo.manana_publicado ? ' urge' : '') + '" onclick="pantallaAjustes()">Horarios de mañana' +
         (s.equipo && !s.equipo.manana_publicado ? badge('Sin publicar', 'p-warn') : '') + '<span class="q">Hora y sede de llegada</span></button>' +
       '<button class="baldosa" onclick="pantallaHorasSemana()">Horas que quedan<span class="q">Para llegar a 48 h esta semana</span></button>' +
+      '<button class="baldosa" onclick="pantallaResumenSemanal()">Resumen semanal<span class="q">Día por día · llega cada domingo</span></button>' +
       '<button class="baldosa" onclick="pantallaAvisosAdmin()">Publicar aviso<span class="q">Con acuse de lectura</span></button>' +
       '<button class="baldosa" onclick="pantallaActasAdmin()">Actas administrativas' + badge(s.equipo && s.equipo.actas_abiertas, 'p-warn') +
         '<span class="q">Registro y seguimiento</span></button>' +
@@ -2804,6 +2816,7 @@ function irA(ver) {
   if (ver === 'checador' && estado.yo) return pantallaChecador();
   if (ver === 'puntualidad' && estado.yo) return pantallaPuntualidad();
   if (ver === 'horas_semana' && estado.yo && estado.yo.perfil.admin) return pantallaHorasSemana();
+  if (ver === 'resumen_semanal' && estado.yo && estado.yo.perfil.admin) return pantallaResumenSemanal();
   if (ver === 'equipo' && estado.yo && estado.yo.perfil.admin) return pantallaTablero();
   if (ver === 'extras' && estado.yo && estado.yo.perfil.admin) return pantallaExtras();
   if (ver === 'salidas_auto' && estado.yo && estado.yo.perfil.admin) return pantallaSalidasAuto();
