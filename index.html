@@ -559,6 +559,16 @@ details.mas>div{padding-top:11px}
   body.imprimiendo #hojaActa{display:block}
   body.imprimiendo{background:#fff}
 }
+.nl{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:9px 0 4px}
+.nl .nt{min-width:0;flex:1}.nl .nt b{font-weight:400;display:block;line-height:1.3}
+.nl .nt span{display:block;font-size:.8rem;color:var(--ink-3);line-height:1.35;margin-top:2px}
+.nl .nm{font-family:'IBM Plex Mono',monospace;font-size:.92rem;white-space:nowrap}.nl .nm.neg{color:var(--crit)}
+.nl.no .nt b,.nl.no .nm{color:var(--ink-3)}.nl.no .nt b{text-decoration:line-through}
+.nb{margin:2px 0 6px}
+.ng{font-family:'IBM Plex Mono',monospace;font-size:.66rem;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3);
+  border-top:1px solid var(--rule-soft);margin-top:8px;padding-top:10px}
+.ntot{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:10px}.ntot b{font-size:1.5rem;font-weight:500}
+.nq{display:grid;grid-template-columns:auto 1fr;gap:5px 14px;font-size:.86rem}.nq span{color:var(--ink-3)}.nq b{font-weight:400;text-align:right}
 </style>
 </head>
 <body>
@@ -2211,6 +2221,197 @@ function exportarCSV() {
 }
 
 /* =================================================================
+   Cierre de quincena (sólo dirección) y Mis pagos (cada quien lo suyo)
+   =================================================================
+   El servidor calcula todo; aquí sólo se revisa, se decide y se cierra. */
+var NOM_GRUPO = { SUELDO: 'Sueldo', DESCUENTO: 'Descuentos', VARIABLE: 'Tiempo extra, festivos y domingos', AJUSTE: 'Ajustes de la quincena anterior', BONO: 'Bonos', MANUAL: 'Comisiones y otros' };
+function dinero(n) {
+  n = Number(n) || 0;
+  return (n < 0 ? '−$' : '$') + Math.abs(n).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+function fechaDM(iso) { return fechaCorta(iso).replace(/^[^,\s]+,?\s*/, ''); }
+async function pantallaNomina(fecha) {
+  encabezado('Cierre de quincena', ''); cargando('Calculando la quincena…');
+  var r;
+  try { r = await enviar({ accion: 'nomina_ver', fecha: fecha || '' }); }
+  catch (e) { return pintar('<div class="aviso a-err">' + esc(e.message) + '</div><button class="b-dark" onclick="pantallaNomina(\'' + esc(fecha || '') + '\')">Reintentar</button>' + volver()); }
+  if (!r.ok) return pintar('<div class="aviso a-err">' + esc(r.error) + '</div>' + volver());
+  estado.nomAbiertos = {};
+  pintarNomina(r);
+}
+function lineaNom(x, i, j, cerrada) {
+  var fuera = !x.aplica && !x.pendiente;
+  var h = '<div class="nl' + (fuera ? ' no' : '') + '"><div class="nt"><b>' + esc(x.texto) + '</b>' + (x.detalle ? '<span>' + esc(x.detalle) + '</span>' : '') + '</div>' +
+    '<div class="nm' + (x.monto < 0 ? ' neg' : '') + '">' + (x.pendiente ? '<span style="color:var(--warn)">' + dinero(x.valor) + ' ?</span>' : dinero(fuera ? 0 : x.monto)) + '</div></div>';
+  if (cerrada) return h;
+  if (x.decide) h += '<div class="chips nb"><button class="chip' + (x.aplica ? ' on' : '') + '" onclick="decidirNom(' + i + ',' + j + ',\'SI\')">Pagar ' + dinero(x.valor) + '</button>' +
+    '<button class="chip' + (!x.aplica && !x.pendiente ? ' on' : '') + '" onclick="decidirNom(' + i + ',' + j + ',\'NO\')">No pagar</button></div>';
+  else if (x.mov) h += '<div class="chips nb"><button class="chip" onclick="quitarMov(\'' + esc(x.mov) + '\')">Quitar</button></div>';
+  else if (!x.fijo) h += '<div class="chips nb"><button class="chip" onclick="decidirNom(' + i + ',' + j + ',\'' + (x.aplica ? 'NO' : '') + '\')">' +
+    (x.aplica ? (x.grupo === 'DESCUENTO' && x.clave.indexOf('falta') === 0 ? 'Justificar: no descontar' : 'No aplicar') : 'Sí aplicar (' + dinero(x.valor) + ')') + '</button></div>';
+  return h;
+}
+function lineasPorGrupo(lineas, fn) {
+  return Object.keys(NOM_GRUPO).map(function (g) {
+    var xs = lineas.map(function (x, j) { return [x, j]; }).filter(function (p) { return p[0].grupo === g; });
+    if (!xs.length) return '';
+    return (g === 'SUELDO' ? '' : '<div class="ng">' + NOM_GRUPO[g] + '</div>') + xs.map(function (p) { return fn(p[0], p[1]); }).join('');
+  }).join('');
+}
+function pintarNomina(r) {
+  estado.nom = r;
+  var q = r.q, c = r.cierre;
+  encabezado('Cierre de quincena', fechaCorta(q.desde) + ' – ' + fechaCorta(q.hasta));
+  var ir = { sueldos: 'pantallaSueldos()', extras: 'pantallaExtras()', salidas_auto: 'pantallaSalidasAuto()', reporte: 'pantallaReporte(\'' + (q.var_desde < q.desde ? q.var_desde : q.desde) + '\',\'' + q.hasta + '\')' };
+  var traba = r.pendientes.some(function (p) { return p.traba; });
+  var dentro = r.personas.filter(function (p) { return !p.fuera; }), fuera = r.personas.filter(function (p) { return p.fuera; });
+  var y = window.scrollY;
+  pintar('<div class="chips"><button class="chip" onclick="pantallaNomina(\'' + q.anterior + '\')">← Anterior</button>' +
+    '<button class="chip' + (r.hoy >= q.desde && r.hoy <= q.hasta ? ' on' : '') + '" onclick="pantallaNomina()">Quincena actual</button>' +
+    (q.siguiente <= r.hoy ? '<button class="chip" onclick="pantallaNomina(\'' + q.siguiente + '\')">Siguiente →</button>' : '') + '</div>' +
+    (c ? '<div class="aviso a-ok"><b>Quincena cerrada</b> por ' + esc(c.autor) + ', ' + esc(fechaHora(c.cerrado)) + '. Cada quien ya ve su desglose.' + (c.enviado ? ' Enviada al contador ' + esc(fechaHora(c.enviado)) + '.' : '') + '</div>' : '') +
+    '<div class="card"><div class="ntot"><span>Total bruto</span><b class="mono">' + dinero(r.total) + '</b></div>' +
+      '<div class="nq"><span>Se paga</span><b>' + esc(fechaLarga(q.pago)) + '</b>' +
+      '<span>Sueldo</span><b>' + esc(fechaDM(q.desde)) + ' – ' + esc(fechaDM(q.hasta)) + '</b>' +
+      '<span>Extras y domingos</span><b>' + esc(fechaDM(q.var_desde)) + ' – ' + esc(fechaDM(q.corte)) + '</b>' +
+      '<span>Bonos</span><b>' + esc(fechaDM(q.bono_desde)) + ' – ' + esc(fechaDM(q.bono_hasta)) + '</b></div>' +
+      '<p class="mini" style="margin:10px 0 0">Antes de ISR e IMSS: el neto lo calcula el contador.</p></div>' +
+    (!c && r.primero ? '<div class="aviso a-info"><b>Es el primer cierre.</b> Si algo de esta lista ya lo pagó por fuera (extras, domingos o bonos), tóquelo y elija «No aplicar» para no pagarlo dos veces.</div>' : '') +
+    (r.pendientes.length ? '<div class="card"><h3>Antes de cerrar</h3>' + r.pendientes.map(function (p) {
+      return '<div class="nl"><div class="nt"><b>' + (p.traba ? '' : '· ') + esc(p.texto) + '</b><span>' + esc(p.quien) + '</span></div>' +
+        (ir[p.ver] ? '<button class="chip" onclick="' + ir[p.ver].replace(/"/g, '&quot;') + '">Resolver</button>' : pill(['Obligatorio', 'p-warn'])) + '</div>';
+    }).join('') + '</div>' : '') +
+    dentro.map(function (p) {
+      var i = r.personas.indexOf(p), pend = (p.lineas || []).some(function (x) { return x.pendiente; });
+      return '<div class="card persona' + (estado.nomAbiertos[p.correo] ? ' abierto' : '') + '" style="border:1px solid var(--rule)"><button onclick="abreNom(this,' + i + ')">' +
+        '<span class="t"><span class="n">' + esc(p.nombre) + '</span><span class="c">' + esc(p.puesto || '') + '</span></span>' +
+        '<span style="text-align:right">' + (p.sin_sueldo ? pill(['Falta su sueldo', 'p-warn']) : '<b class="mono">' + dinero(p.total) + '</b>' + (pend ? '<br>' + pill(['Bono por decidir', 'p-warn']) : '')) + '</span></button>' +
+        '<div class="det">' + (p.sin_sueldo ? '<button class="b-ghost" onclick="pantallaSueldos()">Capturar su sueldo</button>' :
+          lineasPorGrupo(p.lineas, function (x, j) { return lineaNom(x, i, j, !!c); })) + '</div></div>';
+    }).join('') +
+    (fuera.length ? '<p class="mini">No se pagan aquí: ' + esc(fuera.map(function (p) { return p.nombre; }).join(', ')) + '.</p>' : '') +
+    (r.incapacidades.length ? '<div class="card"><h3>Incapacidades</h3>' + r.incapacidades.map(function (m) {
+      return '<div class="nl"><div class="nt"><b>' + esc(m.nombre) + '</b><span>' + esc(m.ramo) + ' · ' + esc(fechaCorta(m.fecha)) + ' – ' + esc(fechaCorta(m.hasta)) + (m.folio ? ' · folio ' + esc(m.folio) : '') + '</span></div>' +
+        '<button class="chip" onclick="quitarMov(\'' + esc(m.id) + '\')">Quitar</button></div>';
+    }).join('') + '</div>' : '') +
+    (c ? '<button class="b-dark" onclick="nominaCSV()">Descargar (Excel)</button><div id="nomConf" style="margin-top:9px"></div>' +
+        '<button class="b-ghost" onclick="confirmaNom(\'enviar\')">' + (c.enviado ? 'Volver a enviar al contador' : 'Enviar al contador') + '</button>' +
+        '<button class="b-ghost" onclick="nuevoMov(\'INCAPACIDAD\')">Registrar incapacidad</button>' +
+        (c.ultimo ? '<button class="b-ghost" onclick="confirmaNom(\'reabrir\')">Reabrir la quincena</button>' : '') :
+      '<div class="dos" style="margin-bottom:9px"><button class="b-ghost" onclick="nuevoMov(\'COMISION\')">Agregar comisión</button><button class="b-ghost" style="margin-top:0" onclick="nuevoMov(\'INCAPACIDAD\')">Incapacidad</button></div>' +
+        '<button class="b-ghost" onclick="pantallaSueldos()">Sueldos y bonos</button><div id="nomConf" style="margin-top:9px"></div>' +
+        (r.puede_cerrar ? '<button class="b-dark" onclick="confirmaNom(\'cerrar\')"' + (traba ? ' disabled' : '') + '>Cerrar la quincena</button>' +
+          (traba ? '<p class="mini centro">Resuelva lo marcado como obligatorio para poder cerrar.</p>' : '') :
+          '<p class="mini centro">Se puede cerrar desde el ' + esc(fechaLarga(sumarDiasJS(q.corte, 1))) + ', cuando termine la última semana de tiempo extra.</p>') +
+        '<button class="b-ghost" onclick="pantallaNomina(\'' + q.desde + '\')">Actualizar</button>') + volver());
+  if (estado.nomQueda) { window.scrollTo(0, y); estado.nomQueda = false; }
+}
+function abreNom(b, i) {
+  var c = b.parentNode; c.classList.toggle('abierto');
+  estado.nomAbiertos[estado.nom.personas[i].correo] = c.classList.contains('abierto');
+}
+async function pideNom(payload, msg) {
+  var r;
+  try { r = await enviar(payload); } catch (e) { return alertar(e.message, 'a-err'); }
+  if (!r.ok) return alertar(r.error, 'a-err');
+  estado.nomQueda = !msg;
+  pintarNomina(r);
+  if (msg) alertar(msg, 'a-ok');
+}
+function decidirNom(i, j, d) {
+  var r = estado.nom, p = r.personas[i];
+  return pideNom({ accion: 'nomina_guardar_decision', decision: { quincena: r.q.desde, correo: p.correo, clave: p.lineas[j].clave, decision: d } });
+}
+function quitarMov(id) { return pideNom({ accion: 'nomina_quitar_mov', id: id, quincena: estado.nom.q.desde }); }
+function confirmaNom(que) {
+  var r = estado.nom, n = r.personas.filter(function (p) { return !p.fuera; }).length;
+  var t = { cerrar: ['¿Cerrar la quincena?', n + (n === 1 ? ' persona' : ' personas') + ' por ' + dinero(r.total) + ' brutos. Los montos quedan fijos y a cada quien le llega el aviso con su desglose.' +
+      (r.hoy < r.q.pago ? ' Todavía no es el día de pago: lo que cambie después saldrá como ajuste en la siguiente.' : '') +
+      (r.pendientes.length ? ' Quedan pendientes sin resolver; si los resuelve después, también salen como ajuste.' : ''), 'Sí, cerrar'],
+    reabrir: ['¿Reabrir la quincena?', 'Las colaboradoras dejan de ver este desglose hasta que la vuelva a cerrar. Si ya la mandó al contador, avísele.', 'Sí, reabrir'],
+    enviar: ['¿Enviar al contador?', 'Se manda por correo a ' + r.contador + ' el desglose de ' + n + (n === 1 ? ' persona' : ' personas') + ' con sus sueldos.', 'Sí, enviar'] }[que];
+  $('nomConf').innerHTML = '<div class="card" style="border-color:var(--warn)"><h3>' + t[0] + '</h3><p class="sub">' + esc(t[1]) + '</p>' +
+    '<button class="b-dark" onclick="hazNom(\'' + que + '\')">' + t[2] + '</button><button class="b-ghost" onclick="$(\'nomConf\').innerHTML=\'\'">Cancelar</button></div>';
+  $('nomConf').scrollIntoView({ block: 'center' });
+}
+function hazNom(que) {
+  var r = estado.nom, d = r.q.desde;
+  if (que === 'cerrar') return pideNom({ accion: 'nomina_cerrar', quincena: d, total: r.total }, 'Quincena cerrada. Ya puede descargarla o enviarla al contador.');
+  if (que === 'reabrir') return pideNom({ accion: 'nomina_reabrir_guardar', quincena: d }, 'Quincena reabierta.');
+  return pideNom({ accion: 'nomina_enviar', quincena: d }, 'Enviada a ' + r.contador + '.');
+}
+function nuevoMov(tipo) {
+  var r = estado.nom, inc = tipo === 'INCAPACIDAD';
+  encabezado(inc ? 'Registrar incapacidad' : 'Comisión u otro pago', fechaCorta(r.q.desde) + ' – ' + fechaCorta(r.q.hasta));
+  pintar('<div class="card"><div class="campo"><label>Persona</label><select id="nmP"><option value="">— elegir —</option>' +
+    r.gente.map(function (p) { return '<option value="' + esc(p.correo) + '">' + esc(p.nombre) + '</option>'; }).join('') + '</select></div>' +
+    (inc ? '<div class="campo"><label>Tipo</label><select id="nmR"><option value="ENFERMEDAD">Enfermedad general</option><option value="RIESGO">Riesgo de trabajo</option><option value="MATERNIDAD">Maternidad</option></select></div>' +
+      '<div class="dos"><div class="campo"><label>Primer día</label><input type="date" id="nmD"></div><div class="campo"><label>Último día</label><input type="date" id="nmH"></div></div>' +
+      '<div class="campo"><label>Folio del IMSS (opcional)</label><input id="nmC"></div>' +
+      '<label class="check"><input type="checkbox" id="nm3"> La empresa paga los primeros 3 días</label>' +
+      '<p class="mini" style="margin:6px 0 0">Los días de incapacidad se descuentan del sueldo y no cuentan como falta. En enfermedad general el IMSS no paga los primeros 3 días; si usted decide cubrirlos, marque la casilla.</p>' :
+      '<div class="campo"><label>Tipo</label><select id="nmT"><option value="COMISION">Comisión</option><option value="PAGO">Pago adicional</option><option value="DESCUENTO">Descuento</option></select></div>' +
+      '<div class="campo"><label>Monto bruto</label><input id="nmM" inputmode="decimal" placeholder="1,000.00"></div>' +
+      '<div class="campo"><label>Concepto (lo verá la persona)</label><input id="nmC" maxlength="200" placeholder="Comisiones validadas al domingo"></div>') + '</div>' +
+    '<button class="b-dark" onclick="guardarMov(' + inc + ')">Guardar</button><button class="b-ghost" onclick="pintarNomina(estado.nom)">Cancelar</button>');
+}
+function guardarMov(inc) {
+  var m = { quincena: estado.nom.q.desde, correo: $('nmP').value, concepto: $('nmC').value };
+  if (inc) { m.tipo = 'INCAPACIDAD'; m.ramo = $('nmR').value; m.fecha = $('nmD').value; m.hasta = $('nmH').value; m.empresa3 = $('nm3').checked; }
+  else { m.tipo = $('nmT').value; m.monto = $('nmM').value; }
+  return pideNom({ accion: 'nomina_guardar_mov', mov: m }, 'Guardado.');
+}
+async function pantallaSueldos() {
+  encabezado('Sueldos y bonos', 'Sólo dirección'); cargando();
+  var r = await enviar({ accion: 'nomina_sueldos' });
+  if (!r.ok) return pintar('<div class="aviso a-err">' + esc(r.error) + '</div>' + volver());
+  pintarSueldos(r);
+}
+function pintarSueldos(r) {
+  estado.sueldos = r;
+  function c(i, k, t, v) { return '<div class="campo"><label>' + t + '</label><input id="s_' + k + i + '" inputmode="decimal" value="' + esc(v) + '" placeholder="0"></div>'; }
+  pintar('<div class="aviso a-info">Sueldo <b>mensual bruto, sin bonos</b>. Los bonos, por <b>quincena</b>; deje en blanco el que no tenga. Ni gerencia ni las colaboradoras ven esta pantalla.</div>' +
+    r.personas.map(function (p, i) {
+      return '<div class="card"><h3 style="margin:0">' + esc(p.nombre) + '</h3><p class="mini">' + esc(p.puesto) + '</p>' +
+        '<div class="dos">' + c(i, 'sueldo', 'Sueldo mensual', p.sueldo) + c(i, 'bono_puntualidad', 'Bono puntualidad', p.bono_puntualidad) + '</div>' +
+        '<div class="dos">' + c(i, 'bono_productividad', 'Bono productividad', p.bono_productividad) + c(i, 'bono_calidad', 'Bono calidad', p.bono_calidad) + '</div>' +
+        '<label class="check"><input type="checkbox" id="s_no' + i + '"' + (p.incluir === 'NO' ? ' checked' : '') + '> No se paga en este cierre</label>' +
+        '<button class="b-dark" style="margin-top:10px" onclick="guardarSueldo(' + i + ')">Guardar</button></div>';
+    }).join('') + '<button class="b-ghost" onclick="pantallaNomina(estado.nom&&estado.nom.q.desde)">Volver al cierre</button>');
+}
+async function guardarSueldo(i) {
+  var x = { correo: estado.sueldos.personas[i].correo, incluir: $('s_no' + i).checked ? 'NO' : 'SI' };
+  ['sueldo', 'bono_puntualidad', 'bono_productividad', 'bono_calidad'].forEach(function (k) { x[k] = $('s_' + k + i).value; });
+  var r = await enviar({ accion: 'nomina_guardar_sueldo', sueldo: x });
+  if (!r.ok) return alertar(r.error, 'a-err');   // no se repinta: no se pierde lo escrito en las demás
+}
+function nominaCSV() {
+  var r = estado.nom, q = r.q;
+  function c(v) { v = v == null ? '' : String(v); return /[",\n;]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+  var L = [['Quincena', q.desde + ' a ' + q.hasta, 'Pago', q.pago, 'Montos brutos'], [], ['Persona', 'Puesto', 'Sueldo mensual', 'Grupo', 'Concepto', 'Detalle', 'Monto']];
+  r.personas.forEach(function (p) {
+    p.lineas.forEach(function (x) { if (x.monto) L.push([p.nombre, p.puesto, p.sueldo, NOM_GRUPO[x.grupo], x.texto, x.detalle, x.monto.toFixed(2)]); });
+    L.push([p.nombre, '', '', '', 'TOTAL BRUTO', '', p.total.toFixed(2)]); L.push([]);
+  });
+  L.push(['TOTAL DE LA QUINCENA', '', '', '', '', '', r.total.toFixed(2)]);
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + L.map(function (f) { return f.map(c).join(','); }).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+  a.download = 'Nomina ' + q.desde + ' a ' + q.hasta + '.csv';
+  document.body.appendChild(a); a.click(); a.remove(); toast('✓ Descargado');
+}
+async function pantallaMisPagos() {
+  encabezado('Mis pagos', 'Desglose por quincena'); cargando();
+  var r = await enviar({ accion: 'mis_pagos' });
+  if (!r.ok) return pintar('<div class="aviso a-err">' + esc(r.error) + '</div>' + volver());
+  pintar((r.pagos.length ? '<p class="mini">Montos brutos, antes de ISR e IMSS. El neto es el de tu recibo de nómina.</p>' + r.pagos.map(function (p, i) {
+    return '<div class="card persona' + (i ? '' : ' abierto') + '" style="border:1px solid var(--rule)"><button onclick="this.parentNode.classList.toggle(\'abierto\')">' +
+      '<span class="t"><span class="n">' + esc(fechaCorta(p.q.desde)) + ' – ' + esc(fechaCorta(p.q.hasta)) + '</span><span class="c">Pago: ' + esc(fechaCorta(p.q.pago)) + '</span></span><b class="mono">' + dinero(p.total) + '</b></button>' +
+      '<div class="det">' + lineasPorGrupo(p.lineas, function (x) { x.aplica = !!x.monto; return lineaNom(x, 0, 0, true); }) + '</div></div>';
+  }).join('') + '<p class="mini">¿Algo no te cuadra? Díselo a dirección: si hay que corregirlo, sale como ajuste en tu siguiente quincena.</p>' :
+    '<p class="sub centro" style="padding:24px 0">Aquí verás el desglose de tu quincena cuando dirección la cierre.</p>') + volver());
+}
+
+/* =================================================================
    Horarios de mañana (ajustes de la jefatura)
    =================================================================
    La agenda manda: un día alguien entra antes, otro después. El horario
@@ -2640,6 +2841,7 @@ async function portadaDe(aviso, s) {
     (s.actas ? '<button class="baldosa' + (s.actas_pendientes ? ' urge' : '') + '" onclick="pantallaActasMias()">Mis actas' +
       badge(s.actas_pendientes, 'p-crit') + '<span class="q">' + (s.actas_pendientes ? 'Pendiente de acuse' : 'Historial') + '</span></button>' : '') +
     '<button class="baldosa" onclick="pantallaMias()">Mi asistencia<span class="q">Últimos 15 días</span></button>' +
+    (p.rol === 'DIRECTOR' ? '' : '<button class="baldosa" onclick="pantallaMisPagos()">Mis pagos<span class="q">Desglose de tu quincena</span></button>') +
     '<button class="baldosa" onclick="pantallaPuntualidad()">Ranking de puntualidad<span class="q">' +
       (pu && pu.mio && pu.mio.lugar ? 'Vas en ' + pu.mio.lugar + 'º lugar' : 'Quincena en curso') + '</span></button>' +
     '<button class="baldosa' + (s.docs && s.docs.faltan ? ' urge' : '') + '" onclick="pantallaDocs()">Mis documentos' +
@@ -2662,6 +2864,7 @@ async function portadaDe(aviso, s) {
       '<button class="baldosa" onclick="pantallaAvisosAdmin()">Publicar aviso<span class="q">Con acuse de lectura</span></button>' +
       '<button class="baldosa" onclick="pantallaActasAdmin()">Actas administrativas' + badge(s.equipo && s.equipo.actas_abiertas, 'p-warn') +
         '<span class="q">Registro y seguimiento</span></button>' +
+      (p.rol === 'DIRECTOR' ? '<button class="baldosa" onclick="pantallaNomina()">Cierre de quincena<span class="q">Sueldo, extras, bonos y comisiones</span></button>' : '') +
       '<button class="baldosa" onclick="pantallaReporte()">Reporte para nómina<span class="q">Quincena</span></button>' +
       '<button class="baldosa" onclick="pantallaDocsEquipo()">Expedientes del personal' + badge(s.equipo && s.equipo.docs_por_revisar, 'p-warn') +
         '<span class="q">' + (s.equipo && s.equipo.docs_por_revisar ? 'Documentos por revisar' : 'Documentos de cada quien') + '</span></button>' +
@@ -2815,6 +3018,8 @@ function irA(ver) {
   if (ver === 'docs') return pantallaDocs();
   if (ver === 'docs_equipo' && estado.yo && estado.yo.perfil.admin) return pantallaDocsEquipo();
   if (ver === 'checador' && estado.yo) return pantallaChecador();
+  if (ver === 'mis_pagos' && estado.yo) return pantallaMisPagos();
+  if (ver === 'nomina' && estado.yo && estado.yo.perfil.rol === 'DIRECTOR') return pantallaNomina();
   if (ver === 'puntualidad' && estado.yo) return pantallaPuntualidad();
   if (ver === 'horas_semana' && estado.yo && estado.yo.perfil.admin) return pantallaHorasSemana();
   if (ver === 'resumen_semanal' && estado.yo && estado.yo.perfil.admin) return pantallaResumenSemanal();
