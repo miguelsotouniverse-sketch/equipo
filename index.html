@@ -2489,6 +2489,7 @@ async function pantallaAjustes(fecha) {
     '<div class="aviso a-neutral">Mueve sólo a quien cambia. Los descansos se mueven libremente: toca <b>Trabaja</b> o <b>Descansa</b> y elige la hora de entrada y salida. La sede es dónde debe <b>llegar</b>; la comida y la salida valen en cualquier sede.</div>' +
     (r.editable && r.personas.length > 1 ? '<div class="campo"><label>Todos llegan a</label><select onchange="todosA(this.value)"><option value="">— elegir para mover a todos —</option>' +
       r.sedes.map(function (x) { return '<option value="' + esc(x.id) + '">' + esc(x.nombre) + '</option>'; }).join('') + '</select></div>' : '') +
+    bloqueSemanaAj(r) +
     '<div class="card">' + (filas || '<p class="sub">No hay personal con horario.</p>') + '</div>' +
     (r.editable && r.personas.length ? '<div class="campo" style="margin-top:14px"><label>Motivo (opcional)</label><input id="ajMotivo" placeholder="Ej. cirugía a las 7:30, consulta extendida"></div>' +
       '<button class="b-dark" onclick="guardarAjustes(false)">Guardar cambios</button>' +
@@ -2505,13 +2506,57 @@ function efectivosDe(v) {
   var a = +m[1] * 60 + +m[2], b = +m[3] * 60 + +m[4]; if (b <= a) b += 1440;
   var d = b - a; return d > 360 ? d - 60 : d;
 }
-function pintaSemana(i) {
-  var r = estado.ajustes, p = r.personas[i], el = $('semN' + i);
+/* Horas que le quedan a cada quien en la semana (25-dic-2026). El máximo ya
+   viene descontado de festivos desde el servidor: semana de Navidad = 40 h. */
+function quedanAj(i) {
+  var r = estado.ajustes, p = r.personas[i];
+  var dia = $('aj' + i) ? efectivosDe($('aj' + i).value) : 0, lleva = p.semana_hecha || 0, tot = lleva + dia;
+  return { lleva: lleva, dia: dia, tot: tot, antes: Math.max(0, r.semana_max_min - lleva),
+           quedan: Math.max(0, r.semana_max_min - tot), pasa: Math.max(0, tot - r.semana_max_min) };
+}
+function diasRestantesAj(r) {
+  // De este día al domingo, sin contar festivos.
+  var fs = (r.semana_festivos || []).map(function (x) { return x.fecha; }), n = 0, f = r.fecha;
+  while (f <= r.domingo) {
+    if (fs.indexOf(f) < 0) n++;
+    var p = f.split('-'), d = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2] + 1, 12));
+    f = d.toISOString().slice(0, 10);
+  }
+  return n;
+}
+function bloqueSemanaAj(r) {
+  if (!r.personas.length || r.semana_max_min == null) return '';
+  var fs = r.semana_festivos || [];
+  var porque = fs.length ? ' <span class="mini">(' + hm(r.semana_base_min) + ' − ' +
+    fs.map(function (x) { return hm(r.semana_base_min / 6) + ' por ' + esc(x.nombre); }).join(' − ') + ')</span>' : '';
+  var nd = diasRestantesAj(r);
+  return '<div class="card" style="margin-bottom:12px">' +
+    '<p class="mini mono" style="margin:0 0 4px">Semana del ' + esc(fechaCorta(r.lunes)) + ' al ' + esc(fechaCorta(r.domingo)) + '</p>' +
+    '<p style="margin:0 0 10px;font-size:.95rem">Jornada de la semana: <b>' + hm(r.semana_max_min) + ' h</b>' + porque + '</p>' +
+    '<p class="mini" style="margin:0 0 8px">Le quedan, contando lo que tenga asignado este día. Faltan ' + nd + ' día' + (nd === 1 ? '' : 's') +
+      ' laborable' + (nd === 1 ? '' : 's') + ' en la semana, incluido éste.</p>' +
+    '<div id="ajResumen"></div></div>';
+}
+function pintaResumenAj() {
+  var r = estado.ajustes, el = $('ajResumen');
   if (!el) return;
-  var dia = efectivosDe($('aj' + i).value), tot = (p.semana_hecha || 0) + dia, pasa = tot > r.semana_max_min;
-  el.style.color = pasa ? 'var(--crit)' : 'var(--ink-3)';
-  el.textContent = 'Semana: lleva ' + hm(p.semana_hecha || 0) + ' + este día ' + hm(dia) + ' = ' + hm(tot) + ' de ' + hm(r.semana_max_min) + ' h' +
-    (pasa ? ' · se pasa del máximo' : '');
+  el.innerHTML = r.personas.map(function (p, i) {
+    var q = quedanAj(i), nom = p.nombre.replace(/^(Dra?\.|LE|Lic\.)\s+/, '').split(' ').slice(0, 2).join(' ');
+    var col = q.pasa ? 'var(--crit)' : q.quedan <= 240 ? 'var(--warn,#9a6b00)' : 'var(--ok,#2f6b3f)';
+    return '<div style="display:flex;justify-content:space-between;align-items:baseline;padding:6px 0;border-top:1px solid var(--rule)">' +
+      '<span>' + esc(nom) + '</span>' +
+      '<span class="mono" style="color:' + col + ';font-weight:600">' + (q.pasa ? '+' + hm(q.pasa) + ' extra' : hm(q.quedan) + ' h') + '</span></div>';
+  }).join('');
+}
+function pintaSemana(i) {
+  var r = estado.ajustes, el = $('semN' + i);
+  if (!el) return;
+  var q = quedanAj(i);
+  el.style.color = q.pasa ? 'var(--crit)' : 'var(--ink-3)';
+  el.innerHTML = (q.pasa ? '<b>Se pasa ' + hm(q.pasa) + ' h de la semana (tiempo extra)</b>' :
+      '<b style="color:var(--ink)">Le quedan ' + hm(q.quedan) + ' h esta semana</b>') +
+    '<br>Lleva ' + hm(q.lleva) + ' + este día ' + hm(q.dia) + ' = ' + hm(q.tot) + ' de ' + hm(r.semana_max_min) + ' h';
+  pintaResumenAj();
 }
 function pintaFila(i) {
   var v = $('aj' + i).value, trabaja = !!v, m = v.match(/^(\d{1,2}:\d{2})-(\d{1,2}:\d{2})$/);
