@@ -1122,7 +1122,7 @@ function bloqueExtrasDash(ex) {
         '<button class="b-ghost" style="margin:0" onclick="responderExtraDash(' + i + ',false)">No autorizar</button></div></div>';
   }).join('');
   return '<div class="sub-t" style="color:#B5842B">Horas extra por autorizar · ' + ex.pendientes.length + '</div>' + filas +
-    '<p class="mini" style="margin:-4px 0 14px">Sólo cuenta el tiempo que usted autorice. Lo que autorice se suma a sus horas y, si pasa de 48 a la semana, se paga como extra.</p>';
+    '<p class="mini" style="margin:-4px 0 14px">Sólo cuenta el tiempo que usted autorice. Lo que autorice se suma a sus horas y, si pasa del máximo de la semana, se paga como extra (por horas completas: desde 30 min se paga la hora).</p>';
 }
 async function responderExtraDash(i, si) {
   var e = estado.extras.pendientes[i], nota = '';
@@ -2511,9 +2511,12 @@ function efectivosDe(v) {
 function quedanAj(i) {
   var r = estado.ajustes, p = r.personas[i];
   var dia = $('aj' + i) ? efectivosDe($('aj' + i).value) : 0, lleva = p.semana_hecha || 0, tot = lleva + dia;
+  var sobra = Math.max(0, tot - r.semana_max_min);
   return { lleva: lleva, dia: dia, tot: tot, antes: Math.max(0, r.semana_max_min - lleva),
-           quedan: Math.max(0, r.semana_max_min - tot), pasa: Math.max(0, tot - r.semana_max_min) };
+           quedan: Math.max(0, r.semana_max_min - tot), sobra: sobra, pasa: horaExtraFront(sobra) };
 }
+/* Tiempo extra por horas completas: hasta 29 min no cuenta, desde 30 min se paga la hora. */
+function horaExtraFront(m) { m = Math.round(m || 0); return m >= 30 ? Math.floor((m + 30) / 60) * 60 : 0; }
 function diasRestantesAj(r) {
   // De este día al domingo, sin contar festivos.
   var fs = (r.semana_festivos || []).map(function (x) { return x.fecha; }), n = 0, f = r.fecha;
@@ -2542,10 +2545,10 @@ function pintaResumenAj() {
   if (!el) return;
   el.innerHTML = r.personas.map(function (p, i) {
     var q = quedanAj(i), nom = p.nombre.replace(/^(Dra?\.|LE|Lic\.)\s+/, '').split(' ').slice(0, 2).join(' ');
-    var col = q.pasa ? 'var(--crit)' : q.quedan <= 240 ? 'var(--warn,#9a6b00)' : 'var(--ok,#2f6b3f)';
+    var col = q.pasa ? 'var(--crit)' : (q.sobra || q.quedan <= 240) ? 'var(--warn,#9a6b00)' : 'var(--ok,#2f6b3f)';
     return '<div style="display:flex;justify-content:space-between;align-items:baseline;padding:6px 0;border-top:1px solid var(--rule)">' +
       '<span>' + esc(nom) + '</span>' +
-      '<span class="mono" style="color:' + col + ';font-weight:600">' + (q.pasa ? '+' + hm(q.pasa) + ' extra' : hm(q.quedan) + ' h') + '</span></div>';
+      '<span class="mono" style="color:' + col + ';font-weight:600">' + (q.pasa ? '+' + (q.pasa / 60) + ' h extra' : q.sobra ? '+' + hm(q.sobra) + ' · no es hora extra' : hm(q.quedan) + ' h') + '</span></div>';
   }).join('');
 }
 function pintaSemana(i) {
@@ -2553,7 +2556,8 @@ function pintaSemana(i) {
   if (!el) return;
   var q = quedanAj(i);
   el.style.color = q.pasa ? 'var(--crit)' : 'var(--ink-3)';
-  el.innerHTML = (q.pasa ? '<b>Se pasa ' + hm(q.pasa) + ' h de la semana (tiempo extra)</b>' :
+  el.innerHTML = (q.pasa ? '<b>Se pasa ' + hm(q.sobra) + ' de la semana: ' + (q.pasa / 60) + ' h extra a pagar</b>' :
+      q.sobra ? '<b style="color:var(--warn,#9a6b00)">Se pasa ' + hm(q.sobra) + ': no llega a hora extra (desde 0:30 se paga 1 h)</b>' :
       '<b style="color:var(--ink)">Le quedan ' + hm(q.quedan) + ' h esta semana</b>') +
     '<br>Lleva ' + hm(q.lleva) + ' + este día ' + hm(q.dia) + ' = ' + hm(q.tot) + ' de ' + hm(r.semana_max_min) + ' h';
   pintaResumenAj();
