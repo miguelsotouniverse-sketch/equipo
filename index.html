@@ -2517,6 +2517,9 @@ function quedanAj(i) {
 }
 /* Tiempo extra por horas completas: hasta 29 min no cuenta, desde 30 min se paga la hora. */
 function horaExtraFront(m) { m = Math.round(m || 0); return m >= 30 ? Math.floor((m + 30) / 60) * 60 : 0; }
+function diaAntesAj(f) {
+  var p = f.split('-'); return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2] - 1, 12)).toISOString().slice(0, 10);
+}
 function diasRestantesAj(r) {
   // De este día al domingo, sin contar festivos.
   var fs = (r.semana_festivos || []).map(function (x) { return x.fecha; }), n = 0, f = r.fecha;
@@ -2536,7 +2539,7 @@ function bloqueSemanaAj(r) {
   return '<div class="card" style="margin-bottom:12px">' +
     '<p class="mini mono" style="margin:0 0 4px">Semana del ' + esc(fechaCorta(r.lunes)) + ' al ' + esc(fechaCorta(r.domingo)) + '</p>' +
     '<p style="margin:0 0 10px;font-size:.95rem">Jornada de la semana: <b>' + hm(r.semana_max_min) + ' h</b>' + porque + '</p>' +
-    '<p class="mini" style="margin:0 0 8px">Le quedan, contando lo que tenga asignado este día. Faltan ' + nd + ' día' + (nd === 1 ? '' : 's') +
+    '<p class="mini" style="margin:0 0 8px">Le quedan, contando lo ya checado' + (r.fecha > r.lunes ? ' hasta el ' + esc(fechaCorta(diaAntesAj(r.fecha))) : '') + ' más lo que tenga asignado para el ' + esc(fechaCorta(r.fecha)) + '. Faltan ' + nd + ' día' + (nd === 1 ? '' : 's') +
       ' laborable' + (nd === 1 ? '' : 's') + ' en la semana, incluido éste.</p>' +
     '<div id="ajResumen"></div></div>';
 }
@@ -2559,7 +2562,8 @@ function pintaSemana(i) {
   el.innerHTML = (q.pasa ? '<b>Se pasa ' + hm(q.sobra) + ' de la semana: ' + (q.pasa / 60) + ' h extra a pagar</b>' :
       q.sobra ? '<b style="color:var(--warn,#9a6b00)">Se pasa ' + hm(q.sobra) + ': no llega a hora extra (desde 0:30 se paga 1 h)</b>' :
       '<b style="color:var(--ink)">Le quedan ' + hm(q.quedan) + ' h esta semana</b>') +
-    '<br>Lleva ' + hm(q.lleva) + ' + este día ' + hm(q.dia) + ' = ' + hm(q.tot) + ' de ' + hm(r.semana_max_min) + ' h';
+    '<br>Trabajado ' + (r.fecha > r.lunes ? 'del ' + esc(fechaCorta(r.lunes)) + ' al ' + esc(fechaCorta(diaAntesAj(r.fecha))) : 'antes de hoy') + ': ' + hm(q.lleva) + ' + lo asignado para el ' + esc(fechaCorta(r.fecha)) + ': ' + hm(q.dia) +
+    ' = ' + hm(q.tot) + ' de ' + hm(r.semana_max_min) + ' h';
   pintaResumenAj();
 }
 function pintaFila(i) {
