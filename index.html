@@ -2592,7 +2592,7 @@ function pintaResumenAj() {
   }).join('');
 }
 function pintaSemana(i) {
-  var r = estado.ajustes, el = $('semN' + i);
+  var r = estado.ajustes, p = r.personas[i], el = $('semN' + i);
   if (!el) return;
   var q = quedanAj(i);
   el.style.color = q.pasa ? 'var(--crit)' : 'var(--ink-3)';
