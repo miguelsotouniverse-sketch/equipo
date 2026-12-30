@@ -631,7 +631,7 @@ var MARCA = {
 var ESTADO = {
   DENTRO: ['Dentro', 'p-ok'], COMIENDO: ['Comiendo', 'p-info'], COMIDA_LARGA: ['Comida larga', 'p-warn'],
   NO_LLEGA: ['No ha llegado', 'p-crit'], POR_LLEGAR: ['Por llegar', 'p-neutral'],
-  SALIO: ['Ya salió', 'p-neutral'], DESCANSO: ['Descanso', 'p-neutral']
+  SALIO: ['Ya salió', 'p-neutral'], DESCANSO: ['Descanso', 'p-neutral'], VACACIONES: ['Vacaciones', 'p-info']
 };
 
 var estado = {
@@ -1064,7 +1064,7 @@ async function resolverSalidaAuto(i, autoriza) {
 
 /* ---------- Tablero de dirección ---------- */
 var EST_HOY = { DENTRO: ['Trabajando', 'v'], COMIENDO: ['Comiendo', 'i'], COMIDA_LARGA: ['Comida larga', 'a'], NO_LLEGA: ['No ha llegado', 'r'],
-  POR_LLEGAR: ['Por llegar', 'n'], SALIO: ['Ya salió', 'n'], DESCANSO: ['Descansa', 'n'] };
+  POR_LLEGAR: ['Por llegar', 'n'], SALIO: ['Ya salió', 'n'], DESCANSO: ['Descansa', 'n'], VACACIONES: ['🏖 Vacaciones', 'i'] };
 function tarjetaDash(x, i) {
   var s = x.semana, pct = Math.min(100, Math.round(s.lleva * 100 / s.max));
   var cs = s.pasa ? 'crit' : (s.quedan <= 240 ? 'warn' : 'ok');
@@ -1164,6 +1164,42 @@ async function pantallaResumenSemanal(lunes) {
   pintar('<div class="dos" style="margin-bottom:12px"><button class="b-ghost" style="margin:0" onclick="pantallaResumenSemanal(\'' + ant + '\')">‹ Semana anterior</button>' +
     (sig <= hoy ? '<button class="b-ghost" style="margin:0" onclick="pantallaResumenSemanal(\'' + sig + '\')">Siguiente ›</button>' : '<span></span>') + '</div>' +
     '<div class="card" style="overflow-x:auto">' + r.html + '</div>' + volver());
+}
+
+/* ---------- Vacaciones (29-dic-2026) ---------- */
+async function pantallaVacaciones(r) {
+  encabezado('Vacaciones', 'Quién sale y cuándo regresa');
+  if (!r) { cargando(); r = await enviar({ accion: 'vacaciones' }); }
+  if (!r.ok) return pintar('<div class="aviso a-err">' + esc(r.error || 'No se pudo cargar.') + '</div>' + volver());
+  var lista = r.vacaciones.length ? r.vacaciones.map(function (v) {
+    var fut = v.desde > r.hoy, pas = v.hasta < r.hoy;
+    return '<div class="card"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px">' +
+      '<h3 style="margin:0">' + esc(v.nombre) + '</h3>' + pill(v.activa ? ['De vacaciones', 'p-info'] : fut ? ['Próximas', 'p-neutral'] : ['Terminadas', 'p-neutral']) + '</div>' +
+      '<p class="sub" style="margin:6px 0">Del ' + esc(fechaCorta(v.desde)) + ' al ' + esc(fechaCorta(v.hasta)) + ' · <b>regresa el ' + esc(fechaCorta(v.regresa)) + '</b></p>' +
+      '<p class="mini" style="margin:0 0 8px">' + v.dias + ' día' + (v.dias === 1 ? '' : 's') + ' de vacaciones (lunes a sábado, sin contar festivos) · registró ' + esc(v.autor) + '</p>' +
+      (pas ? '' : '<button class="b-ghost" style="margin:0" onclick="quitarVacaciones(\'' + esc(v.id) + '\', this)">Quitar estas vacaciones</button>') + '</div>';
+  }).join('') : '<p class="sub">No hay vacaciones registradas.</p>';
+  pintar('<div class="card"><h3 style="margin-top:0">Registrar vacaciones</h3>' +
+    '<div class="campo"><label>Persona</label><select id="vaP">' + r.personas.map(function (g) { return '<option value="' + esc(g.correo) + '">' + esc(g.nombre) + '</option>'; }).join('') + '</select></div>' +
+    '<div class="dos"><div class="campo"><label>Primer día de vacaciones</label><input type="date" id="vaD" value="' + r.hoy + '"></div>' +
+    '<div class="campo"><label>Regresa a trabajar el</label><input type="date" id="vaR"></div></div>' +
+    '<p class="mini">Esos días el sistema le pone descanso por vacaciones: no cuenta falta ni retardo, su semana se ajusta y en la nómina se calcula su prima vacacional (25 %).</p>' +
+    '<button onclick="guardarVacaciones(this)">Registrar vacaciones</button></div>' +
+    '<div class="sub-t" style="margin-top:14px">Registradas</div>' + lista + volver());
+}
+async function guardarVacaciones(b) {
+  var x = { correo: $('vaP').value, desde: $('vaD').value, regresa: $('vaR').value };
+  if (!x.desde || !x.regresa) { toast('Ponga el primer día y el día que regresa.', true); return; }
+  var r = await enviar({ accion: 'vacaciones_guardar', vacaciones: x }, b);
+  if (!r.ok) { toast(r.error || 'No se pudo registrar.', true); return; }
+  toast('Vacaciones registradas. Ya le llegó el aviso.');
+  pantallaVacaciones(r);
+}
+async function quitarVacaciones(id, b) {
+  var r = await enviar({ accion: 'vacaciones_quitar', id: id }, b);
+  if (!r.ok) { toast(r.error || 'No se pudo quitar.', true); return; }
+  toast('Vacaciones quitadas.');
+  pantallaVacaciones(r);
 }
 
 /* ---------- Horas que le quedan a cada quien en la semana ---------- */
@@ -1666,7 +1702,7 @@ function pintarTablero() {
         esc(s.nombre) + '<span class="c">' + n + '</span></button>';
     }).join('') + '</div>';
 
-  var orden = { NO_LLEGA: 0, COMIDA_LARGA: 1, DENTRO: 2, COMIENDO: 3, POR_LLEGAR: 4, SALIO: 5, DESCANSO: 6 };
+  var orden = { NO_LLEGA: 0, COMIDA_LARGA: 1, DENTRO: 2, COMIENDO: 3, POR_LLEGAR: 4, SALIO: 5, DESCANSO: 6, VACACIONES: 7 };
   var gente = r.personas.filter(function (p) {
     if (estado.filtroSede && p.sede_id !== estado.filtroSede) return false;
     if (estado.filtroEstado === 'DENTRO') return p.estado === 'DENTRO';
@@ -2511,9 +2547,10 @@ function efectivosDe(v) {
 function quedanAj(i) {
   var r = estado.ajustes, p = r.personas[i];
   var dia = $('aj' + i) ? efectivosDe($('aj' + i).value) : 0, lleva = p.semana_hecha || 0, tot = lleva + dia;
-  var sobra = Math.max(0, tot - r.semana_max_min);
-  return { lleva: lleva, dia: dia, tot: tot, antes: Math.max(0, r.semana_max_min - lleva),
-           quedan: Math.max(0, r.semana_max_min - tot), sobra: sobra, pasa: horaExtraFront(sobra) };
+  var max = p.semana_max_min != null ? p.semana_max_min : r.semana_max_min;   // descuenta sus vacaciones
+  var sobra = Math.max(0, tot - max);
+  return { lleva: lleva, dia: dia, tot: tot, max: max, antes: Math.max(0, max - lleva),
+           quedan: Math.max(0, max - tot), sobra: sobra, pasa: horaExtraFront(sobra) };
 }
 /* Tiempo extra por horas completas: hasta 29 min no cuenta, desde 30 min se paga la hora. */
 function horaExtraFront(m) { m = Math.round(m || 0); return m >= 30 ? Math.floor((m + 30) / 60) * 60 : 0; }
@@ -2550,7 +2587,7 @@ function pintaResumenAj() {
     var q = quedanAj(i), nom = p.nombre.replace(/^(Dra?\.|LE|Lic\.)\s+/, '').split(' ').slice(0, 2).join(' ');
     var col = q.pasa ? 'var(--crit)' : (q.sobra || q.quedan <= 240) ? 'var(--warn,#9a6b00)' : 'var(--ok,#2f6b3f)';
     return '<div style="display:flex;justify-content:space-between;align-items:baseline;padding:6px 0;border-top:1px solid var(--rule)">' +
-      '<span>' + esc(nom) + '</span>' +
+      '<span>' + esc(nom) + (p.vacaciones ? ' <span class="mini">🏖 vacaciones · regresa ' + esc(fechaCorta(p.vacaciones.regresa)) + '</span>' : '') + '</span>' +
       '<span class="mono" style="color:' + col + ';font-weight:600">' + (q.pasa ? '+' + (q.pasa / 60) + ' h extra' : q.sobra ? '+' + hm(q.sobra) + ' · no es hora extra' : hm(q.quedan) + ' h') + '</span></div>';
   }).join('');
 }
@@ -2563,7 +2600,8 @@ function pintaSemana(i) {
       q.sobra ? '<b style="color:var(--warn,#9a6b00)">Se pasa ' + hm(q.sobra) + ': no llega a hora extra (desde 0:30 se paga 1 h)</b>' :
       '<b style="color:var(--ink)">Le quedan ' + hm(q.quedan) + ' h esta semana</b>') +
     '<br>Trabajado ' + (r.fecha > r.lunes ? 'del ' + esc(fechaCorta(r.lunes)) + ' al ' + esc(fechaCorta(diaAntesAj(r.fecha))) : 'antes de hoy') + ': ' + hm(q.lleva) + ' + lo asignado para el ' + esc(fechaCorta(r.fecha)) + ': ' + hm(q.dia) +
-    ' = ' + hm(q.tot) + ' de ' + hm(r.semana_max_min) + ' h';
+    ' = ' + hm(q.tot) + ' de ' + hm(q.max) + ' h' + (q.max !== r.semana_max_min ? ' (descontadas sus vacaciones)' : '') +
+    (p.vacaciones ? '<br><b style="color:var(--ink)">🏖 De vacaciones: regresa el ' + esc(fechaCorta(p.vacaciones.regresa)) + '</b>' : '');
   pintaResumenAj();
 }
 function pintaFila(i) {
@@ -2914,6 +2952,7 @@ async function portadaDe(aviso, s) {
         (s.equipo && !s.equipo.manana_publicado ? badge('Sin publicar', 'p-warn') : '') + '<span class="q">Hora y sede de llegada</span></button>' +
       '<button class="baldosa" onclick="pantallaHorasSemana()">Horas que quedan<span class="q">Para llegar a 48 h esta semana</span></button>' +
       '<button class="baldosa" onclick="pantallaResumenSemanal()">Resumen semanal<span class="q">Día por día · llega cada domingo</span></button>' +
+      '<button class="baldosa" onclick="pantallaVacaciones()">Vacaciones<span class="q">Quién sale, cuándo regresa</span></button>' +
       '<button class="baldosa" onclick="pantallaAvisosAdmin()">Publicar aviso<span class="q">Con acuse de lectura</span></button>' +
       '<button class="baldosa" onclick="pantallaActasAdmin()">Actas administrativas' + badge(s.equipo && s.equipo.actas_abiertas, 'p-warn') +
         '<span class="q">Registro y seguimiento</span></button>' +
